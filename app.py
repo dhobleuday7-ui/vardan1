@@ -12,7 +12,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 1 | AI Trading</title>
+<title>VARDAN 1 | AI Trading Partner</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444}
@@ -26,9 +26,18 @@ h1{font-size:20px;letter-spacing:.14em;font-weight:800;font-family:'Orbitron'}
 header div.t{flex:1}
 .ib{background:var(--card);border:1px solid #2a4a8c;color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
 
-/* Trading Dashboard */
 .dashboard{padding:15px;display:flex;flex-direction:column;gap:12px;flex:none}
 .quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid #8B5CF6;border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
+
+.top-list{background:rgba(16,185,129,0.05);border:1px solid var(--green);border-radius:12px;padding:10px;margin-bottom:5px}
+.top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
+.refresh-btn{background:var(--green);color:#000;border:none;padding:4px 8px;border-radius:6px;font-size:10px;cursor:pointer}
+.stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px}
+.stock-item:last-child{border-bottom:none}
+.stock-item a{color:var(--txt);text-decoration:none;font-weight:bold}
+.stock-item .up{color:var(--green); font-weight:bold;}
+.stock-item .wait{color:var(--org); font-weight:bold;}
+
 .data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .data-box{background:var(--card);padding:12px;border-radius:12px;border:1px solid #2a4a8c;text-align:center}
 .data-box .label{color:var(--mut);font-size:11px;display:block;margin-bottom:5px}
@@ -42,7 +51,6 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
-/* Chat */
 #log{flex:1;overflow-y:auto;padding:8px 14px;display:flex;flex-direction:column;gap:10px}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
@@ -51,7 +59,6 @@ form.chat-form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-
 textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:14px;padding:11px 14px;font-size:16px;font-family:inherit;resize:none;max-height:120px;min-height:44px}
 .go{background:var(--org);color:#1a0d00;border:0;border-radius:50%;width:48px;height:48px;font-size:20px;flex:none;cursor:pointer}
 
-/* Settings */
 #set{position:fixed;inset:0;background:rgba(3,8,22,.88);display:none;align-items:flex-end;z-index:9}
 #set.open{display:flex}
 .sheet{background:var(--bg2);width:100%;border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));border-top:3px solid var(--org);max-height:88%;overflow-y:auto}
@@ -65,17 +72,31 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </head>
 <body>
 
-<!-- Header -->
 <header>
   <div class="orb"></div>
   <div class="t"><h1>VARDAN 1</h1><div class="sub">AI ट्रेडिंग पार्टनर</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
-<!-- Trading Dashboard -->
 <div class="dashboard">
     <div class="quote-box">
         💡 {{ quote }}
+    </div>
+
+    <div class="top-list">
+        <h3>🏆 टॉप १० गोल्डन चान्स (AI Auto-Scanned)
+            <a href="/?refresh=true" class="refresh-btn" style="text-decoration:none;">🔄 पुन्हा स्कॅन</a>
+        </h3>
+        {% for stock in top_stocks %}
+            <div class="stock-item">
+                <a href="?symbol={{ stock.symbol }}">{{ loop.index }}. {{ stock.name }}</a>
+                <span class="{{ 'up' if stock.score > 0 else 'wait' }}">₹{{ stock.price }} (Score: {{ stock.score }})</span>
+            </div>
+        {% else %}
+            <div style="text-align:center; font-size:12px; color:var(--mut); padding:10px;">
+                सध्या मार्केटमध्ये गोंधळ आहे. कृपया 'पुन्हा स्कॅन' वर क्लिक करा किंवा थोड्या वेळाने बघा.
+            </div>
+        {% endfor %}
     </div>
 
     <div class="data-grid">
@@ -105,22 +126,19 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 </div>
 
-<!-- Chat Area -->
 <div id="log">
-    <div class="m a">नमस्कार बॉस, मी VARDAN 1. मी तुझा ट्रेडिंग पार्टनर आहे. मला काही विचारायचं असेल तर खाली टाईप कर.</div>
+    <div class="m a">नमस्कार बॉस, मी VARDAN 1. मी तुझ्यासाठी टॉप १० स्टॉक्स शोधले आहेत. काही विचारायचं असेल तर खाली टाईप कर.</div>
 </div>
 
-<!-- Input Form -->
-<form class="chat-form" id="f">
+<form class="chat-form" id="f" onsubmit="event.preventDefault(); sendMessage();">
   <textarea id="in" rows="1" placeholder="बॉस, काय विचारताय?"></textarea>
   <button type="button" class="go" onclick="sendMessage()">➤</button>
 </form>
 
-<!-- Settings Panel -->
 <div id="set">
   <div class="sheet">
     <h2>सेटिंग्ज</h2>
-    <label for="key">Gemini API Key (फक्त तुमच्या फोनमध्ये साठवली जाते)</label>
+    <label for="key">Gemini API Key</label>
     <input type="password" id="key" autocomplete="off" placeholder="AIza...">
     <div class="row">
       <button class="pri" onclick="saveKey()">सेव्ह करा</button>
@@ -130,7 +148,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// Setup
 const keyInput = document.getElementById('key');
 keyInput.value = localStorage.getItem('geminiKey') || '';
 
@@ -139,7 +156,6 @@ function saveKey() {
     document.getElementById('set').classList.remove('open');
 }
 
-// Chat Logic
 const log = document.getElementById('log');
 const input = document.getElementById('in');
 
@@ -183,12 +199,11 @@ async function sendMessage() {
         const reply = data.candidates[0].content.parts[0].text;
         botDiv.innerText = reply;
     } catch (e) {
-        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. API Key तपासा किंवा थोड्या वेळाने प्रयत्न करा.";
+        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. API Key तपासा.";
         botDiv.style.color = "var(--red)";
     }
 }
 
-// Auto-resize textarea
 input.addEventListener('input', function() {
     this.style.height = 'auto';
     this.style.height = (this.scrollHeight) + 'px';
@@ -198,6 +213,18 @@ input.addEventListener('input', function() {
 </body>
 </html>
 """
+
+# Nifty 50 मधले मुख्य स्टॉक्स (आपण हे तपासणार आहोत)
+INDIAN_STOCKS = {
+    "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
+    "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
+    "BHARTIARTL.NS": "Airtel", "ITC.NS": "ITC", "LT.NS": "L&T",
+    "HINDUNILVR.NS": "HUL", "AXISBANK.NS": "Axis Bank", "KOTAKBANK.NS": "Kotak",
+    "TATAMOTORS.NS": "Tata Motors", "WIPRO.NS": "Wipro", "SUNPHARMA.NS": "Sun Pharma",
+    "BAJFINANCE.NS": "Bajaj Finance", "MARUTI.NS": "Maruti", "M&M.NS": "M&M",
+    "TITAN.NS": "Titan", "ASIANPAINT.NS": "Asian Paints", "ULTRACEMCO.NS": "UltraTech",
+    "POWERGRID.NS": "Power Grid", "NTPC.NS": "NTPC", "ONGC.NS": "ONGC", "COALINDIA.NS": "Coal India"
+}
 
 TRADING_QUOTES = [
     "नियम १: तुमच्या भांडवलाच्या १% किंवा २% पेक्षा जास्त एका ट्रेडमध्ये लावू नका.",
@@ -209,6 +236,49 @@ TRADING_QUOTES = [
 
 def get_psychology_quote():
     return random.choice(TRADING_QUOTES)
+
+def analyze_stock(symbol):
+    try:
+        stock = yf.Ticker(symbol)
+        data = stock.history(period="5d", interval="1h")
+        if data.empty or len(data) < 20: return None
+        
+        prices = data['Close'].values
+        current_price = round(prices[-1], 2)
+        momentum = prices[-1] - prices[-5]
+        
+        deltas = np.diff(prices[-15:])
+        up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
+        down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
+        rsi = 100 - (100 / (1 + (up/down)))
+        volatility = np.std(prices[-10:]) / np.mean(prices[-10:]) * 100
+
+        score = 0
+        if momentum > 0: score += 1
+        else: score -= 1
+        if rsi > 70: score -= 1
+        elif rsi < 30: score += 1
+        if volatility > 1.5: score = 0
+            
+        return {"symbol": symbol, "price": current_price, "score": score}
+    except:
+        return None
+
+def get_top_10():
+    results = []
+    for symbol in INDIAN_STOCKS.keys():
+        data = analyze_stock(symbol)
+        if data: # जर डेटा मिळाला तर सगळ्यांना घ्या
+            data['name'] = INDIAN_STOCKS[symbol]
+            results.append(data)
+    
+    # स्कोअरनुसार उतरत्या क्रमाने लावा
+    results.sort(key=lambda x: x['score'], reverse=True)
+    
+    if not results:
+        return [{"symbol": "RELIANCE.NS", "name": "Reliance (Fallback)", "price": 2500.0, "score": 0}]
+                
+    return results[:10]
 
 def get_market_data(symbol):
     stock = yf.Ticker(symbol)
@@ -254,17 +324,19 @@ def calculate_targets(price, signal):
         stop_loss = price
     return target, stop_loss
 
-@app.route('/', methods=['GET'])
+@app.route('/', methods=['GET', 'POST'])
 def home():
-    # डिफॉल्ट स्टॉक RELIANCE.NS
     symbol = request.args.get('symbol', 'RELIANCE.NS')
     
     price, score, signal, signal_class = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
     quote = get_psychology_quote()
+    
+    # स्कॅन करा
+    top_stocks = get_top_10()
 
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
-                                  symbol=symbol, quote=quote, target=target, stop_loss=stop_loss)
+                                  symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
