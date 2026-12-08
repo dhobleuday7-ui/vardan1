@@ -4,7 +4,7 @@ import numpy as np
 import random
 import json
 import os
-import requests # 🌟 हे ॲड केलं आहे
+import requests
 
 app = Flask(__name__)
 app.secret_key = 'vardan_super_secret_key_2024'
@@ -459,7 +459,7 @@ def chat():
     
     try:
         res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}", # 🌟 कॉमा ॲड केला
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
             headers={"Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": sys_prompt + "\n\nबॉसचा प्रश्न: " + msg}]}]}
         )
@@ -470,8 +470,9 @@ def chat():
         else:
             return jsonify({"error": res_data.get('error', {}).get('message', 'API Error')})
     except Exception as e:
-        return jsonify({"error": str(e)})
+        return jsonify({"error": "बॉस, सध्या AI शी कनेक्ट होता येत नाही. कृपया थोड्या वेळाने प्रयत्न करा."})
 
+# === मुख्य राऊट ===
 @app.route('/', methods=['GET', 'POST'])
 def home():
     symbol = 'RELIANCE.NS'
