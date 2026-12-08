@@ -1,10 +1,13 @@
-from flask import Flask, render_template_string, request, jsonify
+from flask import Flask, render_template_string, request, jsonify, session
 import yfinance as yf
 import numpy as np
 import random
 import json
+import os
 
 app = Flask(__name__)
+# सिक्रेट की (Key सुरक्षित ठेवण्यासाठी)
+app.secret_key = 'vardan_super_secret_key_2024'
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -57,10 +60,8 @@ header div.t{flex:1}
 .tool-item{background:rgba(0,0,0,0.2);padding:8px;border-radius:8px;border:1px solid #2a4a8c;text-align:center;font-size:11px;}
 .tool-item b{display:block;color:var(--sky);font-size:13px;margin-top:3px;}
 
-/* Chart Box */
 .chart-container{background:var(--card);border-radius:12px;border:1px solid #2a4a8c;padding:10px;margin-bottom:5px;height:150px;position:relative;}
 
-/* Profit Calculator */
 .profit-calc{display:flex;gap:10px;align-items:center;background:rgba(16,185,129,0.1);padding:10px;border-radius:12px;border:1px solid var(--green);}
 .profit-calc input{flex:1;background:var(--bg);border:1px solid #2a4a8c;color:var(--txt);padding:8px;border-radius:8px;text-align:center;}
 .profit-calc div{flex:1;text-align:center;font-weight:bold;color:var(--green);}
@@ -70,7 +71,7 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
-#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:150px;max-height:250px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
+#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org);border-bottom-left-radius:4px}
@@ -106,7 +107,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 <div class="dashboard">
     <div class="quote-box">💡 {{ quote }}</div>
 
-    <!-- Live Mini Chart -->
     <div class="chart-container">
         <canvas id="liveChart"></canvas>
     </div>
@@ -144,7 +144,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         <div class="tool-item">MACD <b id="macd-val" style="color:var(--green)">{{ macd_val }}</b></div>
     </div>
     
-    <!-- Live Profit Calculator -->
     <div class="profit-calc">
         <span style="font-size:12px;color:var(--mut)">Qty:</span>
         <input type="number" id="qty" value="10" oninput="calcProfit()">
@@ -177,7 +176,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="sheet">
     <h2>सेटिंग्ज (Gemini API Key)</h2>
     <label for="key">API Key टाकल्याशिवाय AI उत्तर देणार नाही.</label>
-    <input type="password" id="key" autocomplete="off" placeholder="AIza...">
+    <input type="password" id="key" autocomplete="off" placeholder="AIza..." value="{{ saved_key }}">
     <div class="row">
       <button class="pri" onclick="saveKey()">सेव्ह करा</button>
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
@@ -186,20 +185,27 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// Key सेव्ह करण्याचं लॉजिक
-function saveKey() {
+// Key सेव्ह करण्यासाठी Python ला कॉल करा
+async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    localStorage.setItem('geminiKey', val);
-    document.getElementById('set').classList.remove('open');
-    alert("✅ API Key यशस्वीरित्या सेव्ह झाली!");
-}
-window.onload = function() {
-    const savedKey = localStorage.getItem('geminiKey');
-    if(savedKey) document.getElementById('key').value = savedKey;
+    
+    try {
+        const res = await fetch('/save_key', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: val })
+        });
+        if(res.ok) {
+            document.getElementById('set').classList.remove('open');
+            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
+        }
+    } catch(e) {
+        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
+    }
 }
 
-// === Mini Chart Setup ===
+// Chart Setup
 let chart;
 const ctx = document.getElementById('liveChart').getContext('2d');
 function updateChart(dataPoints) {
@@ -227,12 +233,9 @@ function updateChart(dataPoints) {
     });
 }
 
-// सुरुवातीला चार्टसाठी डेटा (डमी)
 let currentPrice = {{ price }};
-let currentTarget = {{ target }};
 updateChart([currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02]);
 
-// Profit Calculator Logic
 function calcProfit() {
     const qty = parseFloat(document.getElementById('qty').value) || 0;
     const price = parseFloat(document.getElementById('price-value').innerText.replace('₹', '')) || 0;
@@ -241,7 +244,6 @@ function calcProfit() {
     document.getElementById('profit-amt').innerText = "₹" + profit.toFixed(2);
 }
 
-// Stock Selection Logic
 async function selectStock(symbol) {
     document.getElementById('price-label').innerText = symbol + " PRICE";
     document.getElementById('price-value').innerText = "...";
@@ -267,16 +269,14 @@ async function selectStock(symbol) {
         document.getElementById('st-val').innerText = data.st;
         document.getElementById('macd-val').innerText = data.macd;
         
-        // चार्ट अपडेट करा
         updateChart(data.chart_data);
-        calcProfit(); // नवीन प्राईस नुसार नफा अपडेट करा
+        calcProfit();
         
     } catch (e) {
         alert("डेटा आणता आला नाही.");
     }
 }
 
-// Chat Logic
 const log = document.getElementById('log');
 const input = document.getElementById('in');
 function addMessage(role, text) {
@@ -292,33 +292,27 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
-    const apiKey = localStorage.getItem('geminiKey');
-    if (!apiKey) {
-        alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
-        document.getElementById('set').classList.add('open');
-        return;
-    }
-    
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
     
-    const sysPrompt = `तू VARDAN 1 आहेस, बॉसचा AI ट्रेडिंग पार्टनर. तू नेहमी मराठीत उत्तर देतोस. थोडक्यात आणि ठराविक उत्तर दे.`;
+    const sysPrompt = `तू VARDAN 1 आहेस, बॉसचा AI ट्रेडिंग पार्टनर. तू नेहमी मराठीत उत्तर देतोस.`;
     
     try {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+        const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ parts: [{ text: sysPrompt + "\n\nबॉसचा प्रश्न: " + msg }] }]
-            })
+            body: JSON.stringify({ message: msg, system: sysPrompt })
         });
         const data = await res.json();
-        if(data.candidates) {
-            botDiv.innerText = data.candidates[0].content.parts[0].text;
+        if(data.reply) {
+            botDiv.innerText = data.reply;
+        } else {
+            botDiv.innerText = data.error || "API ने रिकामं उत्तर दिलं.";
         }
     } catch (e) {
         botDiv.innerText = "AI शी कनेक्ट होता आलं नाही.";
+        botDiv.style.color = "var(--red)";
     }
 }
 </script>
@@ -326,6 +320,7 @@ async function sendMessage() {
 </html>
 """
 
+# --- BACKEND ---
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
     "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
@@ -337,16 +332,9 @@ INDIAN_STOCKS = {
     "POWERGRID.NS": "Power Grid", "NTPC.NS": "NTPC", "ONGC.NS": "ONGC", "COALINDIA.NS": "Coal India"
 }
 
-TRADING_QUOTES = [
-    "नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.",
-    "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.",
-    "नियम ३: भावनांना बळी पडू नका.",
-    "नियम ४: जास्त ट्रेड करू नका.",
-    "नियम ५: तोटा झाल्यावर बदला घ्यायची घाई करू नका."
-]
+TRADING_QUOTES = ["नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.", "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.", "नियम ३: भावनांना बळी पडू नका."]
 
-def get_psychology_quote():
-    return random.choice(TRADING_QUOTES)
+def get_psychology_quote(): return random.choice(TRADING_QUOTES)
 
 def get_index_data(symbol):
     try:
@@ -354,8 +342,7 @@ def get_index_data(symbol):
         data = stock.history(period="1d", interval="5m")
         if data.empty: return "N/A"
         return str(round(data['Close'].iloc[-1], 2))
-    except:
-        return "N/A"
+    except: return "N/A"
 
 def calculate_supertrend(prices, multiplier=3, period=10):
     try:
@@ -366,8 +353,7 @@ def calculate_supertrend(prices, multiplier=3, period=10):
         if prices[-1] > upper_band: return "BUY"
         elif prices[-1] < lower_band: return "SELL"
         else: return "NEUTRAL"
-    except:
-        return "N/A"
+    except: return "N/A"
 
 def calculate_macd(prices):
     try:
@@ -376,27 +362,22 @@ def calculate_macd(prices):
         macd = ema12 - ema26
         if macd > 0: return "Bullish (+)"
         else: return "Bearish (-)"
-    except:
-        return "N/A"
+    except: return "N/A"
 
 def analyze_stock(symbol):
     try:
         stock = yf.Ticker(symbol)
         data = stock.history(period="5d", interval="1h")
         if data.empty or len(data) < 20: return None
-        
         prices = data['Close'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
-        
         deltas = np.diff(prices[-15:])
         up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
         down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
         rsi = 100 - (100 / (1 + (up/down)))
-        
         st = calculate_supertrend(prices)
         macd = calculate_macd(prices)
-
         score = 0
         if momentum > 0: score += 1
         else: score -= 1
@@ -406,10 +387,8 @@ def analyze_stock(symbol):
         elif "SELL" in st: score -= 1
         if "Bullish" in macd: score += 1
         elif "Bearish" in macd: score -= 1
-            
         return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd}
-    except:
-        return None
+    except: return None
 
 def get_top_10():
     results = []
@@ -418,10 +397,8 @@ def get_top_10():
         if data: 
             data['name'] = INDIAN_STOCKS[symbol]
             results.append(data)
-    
     results.sort(key=lambda x: x['score'], reverse=True)
-    if not results:
-        return [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0}]
+    if not results: return [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0}]
     return results[:10]
 
 def get_market_data(symbol):
@@ -429,19 +406,15 @@ def get_market_data(symbol):
     data = stock.history(period="5d", interval="1h")
     if data.empty or len(data) < 20: 
         return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A", "N/A", [0,0,0,0,0]
-        
     prices = data['Close'].values
     current_price = round(prices[-1], 2)
     momentum = prices[-1] - prices[-5]
-    
     deltas = np.diff(prices[-15:])
     up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
     down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
     rsi = 100 - (100 / (1 + (up/down)))
-    
     st = calculate_supertrend(prices)
     macd = calculate_macd(prices)
-
     score = 0
     if momentum > 0: score += 1
     else: score -= 1
@@ -451,54 +424,60 @@ def get_market_data(symbol):
     elif "SELL" in st: score -= 1
     if "Bullish" in macd: score += 1
     elif "Bearish" in macd: score -= 1
-        
-    if score >= 2:
-        signal, signal_class = "STRONG BUY 🚀", "buy-signal"
-    elif score == 1:
-        signal, signal_class = "BUY 📈", "buy-signal"
-    elif score <= -2:
-        signal, signal_class = "STRONG SELL 🔻", "sell-signal"
-    elif score == -1:
-        signal, signal_class = "SELL 📉", "sell-signal"
-    else:
-        signal, signal_class = "WAIT ⏸️", "wait-signal"
-        
-    # चार्टसाठी शेवटचे १० दिवसांचे भाव
+    if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
+    elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
+    elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
+    elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
+    else: signal, signal_class = "WAIT ⏸️", "wait-signal"
     chart_data = [round(p, 2) for p in prices[-10:]]
-    
     return current_price, score, signal, signal_class, round(rsi,1), st, macd, chart_data
 
 def calculate_targets(price, signal):
-    if "BUY" in signal:
-        target = round(price * 1.02, 2)
-        stop_loss = round(price * 0.99, 2)
-    elif "SELL" in signal:
-        target = round(price * 0.98, 2)
-        stop_loss = round(price * 1.01, 2)
-    else:
-        target = price
-        stop_loss = price
-    return target, stop_loss
+    if "BUY" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
+    elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
+    else: return price, price
 
-@app.route('/data', methods=['GET'])
-def get_data():
-    symbol = request.args.get('symbol', 'RELIANCE.NS')
-    price, score, signal, signal_class, rsi, st, macd, chart_data = get_market_data(symbol)
-    target, stop_loss = calculate_targets(price, signal)
+# === नवीन API राऊट्स ===
+
+@app.route('/save_key', methods=['POST'])
+def save_key():
+    data = request.get_json()
+    if data and 'key' in data:
+        session['api_key'] = data['key'].strip()
+        return jsonify({"status": "success"})
+    return jsonify({"status": "error"}), 400
+
+@app.route('/get_key', methods=['GET'])
+def get_key():
+    return jsonify({"key": session.get('api_key', '')})
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    data = request.get_json()
+    msg = data.get('message')
+    sys_prompt = data.get('system')
     
-    return jsonify({
-        "symbol": symbol,
-        "price": price,
-        "score": score,
-        "signal": signal,
-        "target": target,
-        "stop_loss": stop_loss,
-        "rsi": rsi,
-        "st": st,
-        "macd": macd,
-        "chart_data": chart_data
-    })
+    api_key = session.get('api_key')
+    if not api_key:
+        return jsonify({"error": "API Key आधी टाका!"})
+    
+    try:
+        import requests
+        res = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}",
+            headers={"Content-Type": "application/json"},
+            json={"contents": [{"parts": [{"text": sys_prompt + "\n\nबॉसचा प्रश्न: " + msg}]}]}
+        )
+        res_data = res.json()
+        if 'candidates' in res_data:
+            reply = res_data['candidates'][0]['content']['parts'][0]['text']
+            return jsonify({"reply": reply})
+        else:
+            return jsonify({"error": res_data.get('error', {}).get('message', 'API Error')})
+    except Exception as e:
+        return jsonify({"error": str(e)})
 
+# === मुख्य राऊट ===
 @app.route('/', methods=['GET', 'POST'])
 def home():
     symbol = 'RELIANCE.NS'
@@ -506,15 +485,15 @@ def home():
     target, stop_loss = calculate_targets(price, signal)
     quote = get_psychology_quote()
     top_stocks = get_top_10()
-    
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
-
+    saved_key = session.get('api_key', '')
+    
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data))
+                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
