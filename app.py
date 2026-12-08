@@ -2,6 +2,7 @@ from flask import Flask, render_template_string, request, jsonify
 import yfinance as yf
 import numpy as np
 import random
+import json
 
 app = Flask(__name__)
 
@@ -12,10 +13,10 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<!-- ऑटो-रिफ्रेश ६० सेकंदाला (स्लीप मोड टाळण्यासाठी) -->
-<meta http-equiv="refresh" content="60">
-<title>VARDAN 1 | Real-Time Market</title>
+<meta http-equiv="refresh" content="45">
+<title>VARDAN 1 | Pro AI Trading</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
 :root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
@@ -39,8 +40,6 @@ header div.t{flex:1}
 .top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
 .stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px;align-items:center}
 .stock-item:last-child{border-bottom:none}
-
-/* क्लिक करण्यायोग्य बटण */
 .stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding: 5px 0; text-align: left; font-family: inherit; width: 60%; }
 .stock-btn:hover { color: var(--sky); }
 .stock-item .up{color:var(--green); font-weight:bold;}
@@ -54,11 +53,24 @@ header div.t{flex:1}
 .sell-signal{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:var(--red)}
 .wait-signal{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--org)}
 
-.tools-box{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:5px}
+.tools-box{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:5px}
 .tool-item{background:rgba(0,0,0,0.2);padding:8px;border-radius:8px;border:1px solid #2a4a8c;text-align:center;font-size:11px;}
 .tool-item b{display:block;color:var(--sky);font-size:13px;margin-top:3px;}
 
-#log{flex:1;overflow-y:auto;padding:8px 14px;display:flex;flex-direction:column;gap:10px;max-height:120px;border-top:1px solid #2a4a8c;}
+/* Chart Box */
+.chart-container{background:var(--card);border-radius:12px;border:1px solid #2a4a8c;padding:10px;margin-bottom:5px;height:150px;position:relative;}
+
+/* Profit Calculator */
+.profit-calc{display:flex;gap:10px;align-items:center;background:rgba(16,185,129,0.1);padding:10px;border-radius:12px;border:1px solid var(--green);}
+.profit-calc input{flex:1;background:var(--bg);border:1px solid #2a4a8c;color:var(--txt);padding:8px;border-radius:8px;text-align:center;}
+.profit-calc div{flex:1;text-align:center;font-weight:bold;color:var(--green);}
+
+.trade-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:5px;}
+.trade-box{background:rgba(0,0,0,0.2);padding:10px;border-radius:12px;border:1px dashed var(--org);text-align:center;}
+.trade-box .label{font-size:11px;color:var(--mut)}
+.trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
+
+#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:150px;max-height:250px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org);border-bottom-left-radius:4px}
@@ -81,7 +93,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 1</h1><div class="sub">Real-Time Trading</div></div>
+  <div class="t"><h1>VARDAN 1</h1><div class="sub">Pro AI Trading</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
@@ -94,8 +106,13 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 <div class="dashboard">
     <div class="quote-box">💡 {{ quote }}</div>
 
+    <!-- Live Mini Chart -->
+    <div class="chart-container">
+        <canvas id="liveChart"></canvas>
+    </div>
+
     <div class="top-list">
-        <h3>🏆 टॉप १० गोल्डन चान्स (Auto)
+        <h3>🏆 टॉप १० गोल्डन चान्स
             <a href="/?refresh=true" style="text-decoration:none;background:var(--green);padding:4px 8px;border-radius:5px;font-size:10px;color:#000;">🔄</a>
         </h3>
         {% for stock in top_stocks %}
@@ -103,8 +120,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
                 <button class="stock-btn" onclick="selectStock('{{ stock.symbol }}')">{{ loop.index }}. {{ stock.name }}</button>
                 <span class="{{ 'up' if stock.score > 0 else 'wait' }}">₹{{ stock.price }} (S: {{ stock.score }})</span>
             </div>
-        {% else %}
-            <div style="text-align:center; font-size:12px; color:var(--mut); padding:10px;">मार्केट बंद आहे किंवा डेटा नाही.</div>
         {% endfor %}
     </div>
 
@@ -123,18 +138,26 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         {{ signal }}
     </div>
 
-    <!-- Advanced Tools: RSI + SuperTrend -->
     <div class="tools-box">
-        <div class="tool-item">RSI (14) <b id="rsi-val" style="color:var(--org)">{{ rsi_val }}</b></div>
+        <div class="tool-item">RSI <b id="rsi-val" style="color:var(--org)">{{ rsi_val }}</b></div>
         <div class="tool-item">SuperTrend <b id="st-val" style="color:var(--sky)">{{ st_val }}</b></div>
+        <div class="tool-item">MACD <b id="macd-val" style="color:var(--green)">{{ macd_val }}</b></div>
     </div>
     
-    <div class="trade-grid" style="margin-top:5px;">
-        <div class="trade-box" style="background:rgba(0,0,0,0.2);padding:10px;border-radius:12px;border:1px dashed var(--org);text-align:center;">
+    <!-- Live Profit Calculator -->
+    <div class="profit-calc">
+        <span style="font-size:12px;color:var(--mut)">Qty:</span>
+        <input type="number" id="qty" value="10" oninput="calcProfit()">
+        <span style="font-size:12px;color:var(--mut)">Profit:</span>
+        <div id="profit-amt">₹0</div>
+    </div>
+
+    <div class="trade-grid">
+        <div class="trade-box">
             <div class="label">🎯 TARGET</div>
             <div class="value" id="target-value" style="color: var(--green);">₹{{ target }}</div>
         </div>
-        <div class="trade-box" style="background:rgba(0,0,0,0.2);padding:10px;border-radius:12px;border:1px dashed var(--red);text-align:center;">
+        <div class="trade-box" style="border-color: var(--red);">
             <div class="label">🛑 STOP LOSS</div>
             <div class="value" id="stop-value" style="color: var(--red);">₹{{ stop_loss }}</div>
         </div>
@@ -142,7 +165,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div id="log">
-    <div class="m a">नमस्कार बॉस, मी VARDAN 1. काही विचारायचं असेल तर खाली टाईप कर.</div>
+    <div class="m a">Hello Boss! 👋 मी VARDAN 1. प्रो ट्रेडिंग मोड ऑन. सांग, काय करायचं?</div>
 </div>
 
 <form class="chat-form" id="f" onsubmit="event.preventDefault(); sendMessage();">
@@ -163,23 +186,71 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// === Stock Selection JS ===
+// Key सेव्ह करण्याचं लॉजिक
+function saveKey() {
+    const val = document.getElementById('key').value.trim();
+    if(!val) { alert("कृपया आधी API Key टाका!"); return; }
+    localStorage.setItem('geminiKey', val);
+    document.getElementById('set').classList.remove('open');
+    alert("✅ API Key यशस्वीरित्या सेव्ह झाली!");
+}
+window.onload = function() {
+    const savedKey = localStorage.getItem('geminiKey');
+    if(savedKey) document.getElementById('key').value = savedKey;
+}
+
+// === Mini Chart Setup ===
+let chart;
+const ctx = document.getElementById('liveChart').getContext('2d');
+function updateChart(dataPoints) {
+    if(chart) chart.destroy();
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: dataPoints.map((_, i) => i),
+            datasets: [{
+                data: dataPoints,
+                borderColor: '#ff8a1f',
+                backgroundColor: 'rgba(255, 138, 31, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                pointRadius: 0,
+                tension: 0.1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { x: { display: false }, y: { display: false } }
+        }
+    });
+}
+
+// सुरुवातीला चार्टसाठी डेटा (डमी)
+let currentPrice = {{ price }};
+let currentTarget = {{ target }};
+updateChart([currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02]);
+
+// Profit Calculator Logic
+function calcProfit() {
+    const qty = parseFloat(document.getElementById('qty').value) || 0;
+    const price = parseFloat(document.getElementById('price-value').innerText.replace('₹', '')) || 0;
+    const target = parseFloat(document.getElementById('target-value').innerText.replace('₹', '')) || 0;
+    const profit = (target - price) * qty;
+    document.getElementById('profit-amt').innerText = "₹" + profit.toFixed(2);
+}
+
+// Stock Selection Logic
 async function selectStock(symbol) {
     document.getElementById('price-label').innerText = symbol + " PRICE";
     document.getElementById('price-value').innerText = "...";
-    document.getElementById('score-value').innerText = "...";
-    document.getElementById('rsi-val').innerText = "...";
-    document.getElementById('st-val').innerText = "...";
-    
     const signalArea = document.getElementById('signal-area');
     signalArea.innerText = "लोड होत आहे...";
     signalArea.className = "signal-area wait-signal";
     
     try {
-        // Python सर्व्हरला नवीन स्टॉकचा डेटा विचारा
         const response = await fetch(`/data?symbol=${symbol}`);
-        if (!response.ok) throw new Error("Network response was not ok");
-        
         const data = await response.json();
         
         document.getElementById('price-label').innerText = data.symbol + " PRICE";
@@ -192,34 +263,22 @@ async function selectStock(symbol) {
         
         document.getElementById('target-value').innerText = "₹" + data.target;
         document.getElementById('stop-value').innerText = "₹" + data.stop_loss;
-        
         document.getElementById('rsi-val').innerText = data.rsi;
         document.getElementById('st-val').innerText = data.st;
+        document.getElementById('macd-val').innerText = data.macd;
+        
+        // चार्ट अपडेट करा
+        updateChart(data.chart_data);
+        calcProfit(); // नवीन प्राईस नुसार नफा अपडेट करा
         
     } catch (e) {
-        console.error(e);
-        alert("डेटा आणता आला नाही. पेज रिफ्रेश करून पुन्हा प्रयत्न करा.");
-        // जर डेटा आला नाही तर जुनी व्हॅल्यू परत दाखवा
-        document.getElementById('price-value').innerText = "Error";
-        signalArea.innerText = "Wait";
+        alert("डेटा आणता आला नाही.");
     }
 }
 
-// === Chat Logic ===
-const keyInput = document.getElementById('key');
-keyInput.value = localStorage.getItem('geminiKey') || '';
-
-function saveKey() {
-    const val = keyInput.value.trim();
-    if(!val) { alert("आधी Key टाका!"); return; }
-    localStorage.setItem('geminiKey', val);
-    document.getElementById('set').classList.remove('open');
-    alert("Key सेव्ह झाली! आता चॅटमध्ये विचारा.");
-}
-
+// Chat Logic
 const log = document.getElementById('log');
 const input = document.getElementById('in');
-
 function addMessage(role, text) {
     const div = document.createElement('div');
     div.className = 'm ' + (role === 'user' ? 'u' : 'a');
@@ -242,10 +301,9 @@ async function sendMessage() {
     
     addMessage('user', msg);
     input.value = '';
-    
     const botDiv = addMessage('bot', 'विचार करतोय...');
     
-    const sysPrompt = `तू VARDAN 1 आहेस, बॉसचा AI ट्रेडिंग पार्टनर. तू फक्त भारतीय स्टॉक मार्केट, ट्रेडिंग स्ट्रॅटेजी, Stop-Loss, आणि नफा कमवण्याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. थोडक्यात आणि ठराविक उत्तर दे.`;
+    const sysPrompt = `तू VARDAN 1 आहेस, बॉसचा AI ट्रेडिंग पार्टनर. तू नेहमी मराठीत उत्तर देतोस. थोडक्यात आणि ठराविक उत्तर दे.`;
     
     try {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
@@ -255,30 +313,18 @@ async function sendMessage() {
                 contents: [{ parts: [{ text: sysPrompt + "\n\nबॉसचा प्रश्न: " + msg }] }]
             })
         });
-        
-        if(!res.ok) {
-            throw new Error("API Error " + res.status);
-        }
-        
         const data = await res.json();
-        if(data.candidates && data.candidates[0].content.parts[0].text) {
+        if(data.candidates) {
             botDiv.innerText = data.candidates[0].content.parts[0].text;
-        } else {
-            botDiv.innerText = "API ने रिकामं उत्तर दिलं. Key तपासा.";
         }
-        
     } catch (e) {
-        console.error(e);
-        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. API Key चुकीची असेल किंवा लिमिट संपली असेल.";
-        botDiv.style.color = "var(--red)";
+        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही.";
     }
 }
 </script>
 </body>
 </html>
 """
-
-# --- BACKEND PYTHON CODE ---
 
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
@@ -292,10 +338,10 @@ INDIAN_STOCKS = {
 }
 
 TRADING_QUOTES = [
-    "नियम १: तुमच्या भांडवलाच्या १% किंवा २% पेक्षा जास्त एका ट्रेडमध्ये लावू नका.",
-    "नियम २: Stop-Loss लावल्याशिवाय तुम्ही कधीही ट्रेड करू नये.",
-    "नियम ३: भावनांना (Emotions) बळी पडू नका. शांत राहा.",
-    "नियम ४: जास्त ट्रेड करू नका. योग्य संधीची वाट बघा.",
+    "नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.",
+    "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.",
+    "नियम ३: भावनांना बळी पडू नका.",
+    "नियम ४: जास्त ट्रेड करू नका.",
     "नियम ५: तोटा झाल्यावर बदला घ्यायची घाई करू नका."
 ]
 
@@ -311,17 +357,25 @@ def get_index_data(symbol):
     except:
         return "N/A"
 
-# SuperTrend इंडिकेटर कॅल्क्युलेशन (खरा AI लॉजिक)
 def calculate_supertrend(prices, multiplier=3, period=10):
     try:
         hl2 = (prices + prices) / 2
         atr = np.mean(np.abs(np.diff(prices[-period:])))
         upper_band = hl2[-1] + multiplier * atr
         lower_band = hl2[-1] - multiplier * atr
-        
-        if prices[-1] > upper_band: return "BUY (Bullish)"
-        elif prices[-1] < lower_band: return "SELL (Bearish)"
+        if prices[-1] > upper_band: return "BUY"
+        elif prices[-1] < lower_band: return "SELL"
         else: return "NEUTRAL"
+    except:
+        return "N/A"
+
+def calculate_macd(prices):
+    try:
+        ema12 = np.mean(prices[-12:])
+        ema26 = np.mean(prices[-26:])
+        macd = ema12 - ema26
+        if macd > 0: return "Bullish (+)"
+        else: return "Bearish (-)"
     except:
         return "N/A"
 
@@ -341,6 +395,7 @@ def analyze_stock(symbol):
         rsi = 100 - (100 / (1 + (up/down)))
         
         st = calculate_supertrend(prices)
+        macd = calculate_macd(prices)
 
         score = 0
         if momentum > 0: score += 1
@@ -349,8 +404,10 @@ def analyze_stock(symbol):
         elif rsi < 30: score += 1
         if "BUY" in st: score += 1
         elif "SELL" in st: score -= 1
+        if "Bullish" in macd: score += 1
+        elif "Bearish" in macd: score -= 1
             
-        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st}
+        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd}
     except:
         return None
 
@@ -371,7 +428,7 @@ def get_market_data(symbol):
     stock = yf.Ticker(symbol)
     data = stock.history(period="5d", interval="1h")
     if data.empty or len(data) < 20: 
-        return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A"
+        return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A", "N/A", [0,0,0,0,0]
         
     prices = data['Close'].values
     current_price = round(prices[-1], 2)
@@ -381,7 +438,9 @@ def get_market_data(symbol):
     up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
     down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
     rsi = 100 - (100 / (1 + (up/down)))
+    
     st = calculate_supertrend(prices)
+    macd = calculate_macd(prices)
 
     score = 0
     if momentum > 0: score += 1
@@ -390,15 +449,24 @@ def get_market_data(symbol):
     elif rsi < 30: score += 1
     if "BUY" in st: score += 1
     elif "SELL" in st: score -= 1
+    if "Bullish" in macd: score += 1
+    elif "Bearish" in macd: score -= 1
         
-    if score >= 1:
-        signal, signal_class = "BUY 🚀", "buy-signal"
-    elif score <= -1:
-        signal, signal_class = "SELL 🔻", "sell-signal"
+    if score >= 2:
+        signal, signal_class = "STRONG BUY 🚀", "buy-signal"
+    elif score == 1:
+        signal, signal_class = "BUY 📈", "buy-signal"
+    elif score <= -2:
+        signal, signal_class = "STRONG SELL 🔻", "sell-signal"
+    elif score == -1:
+        signal, signal_class = "SELL 📉", "sell-signal"
     else:
         signal, signal_class = "WAIT ⏸️", "wait-signal"
         
-    return current_price, score, signal, signal_class, round(rsi,1), st
+    # चार्टसाठी शेवटचे १० दिवसांचे भाव
+    chart_data = [round(p, 2) for p in prices[-10:]]
+    
+    return current_price, score, signal, signal_class, round(rsi,1), st, macd, chart_data
 
 def calculate_targets(price, signal):
     if "BUY" in signal:
@@ -415,7 +483,7 @@ def calculate_targets(price, signal):
 @app.route('/data', methods=['GET'])
 def get_data():
     symbol = request.args.get('symbol', 'RELIANCE.NS')
-    price, score, signal, signal_class, rsi, st = get_market_data(symbol)
+    price, score, signal, signal_class, rsi, st, macd, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
     
     return jsonify({
@@ -426,13 +494,15 @@ def get_data():
         "target": target,
         "stop_loss": stop_loss,
         "rsi": rsi,
-        "st": st
+        "st": st,
+        "macd": macd,
+        "chart_data": chart_data
     })
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
     symbol = 'RELIANCE.NS'
-    price, score, signal, signal_class, rsi, st = get_market_data(symbol)
+    price, score, signal, signal_class, rsi, st, macd, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
     quote = get_psychology_quote()
     top_stocks = get_top_10()
@@ -443,7 +513,8 @@ def home():
 
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
-                                  rsi_val=rsi, st_val=st, nifty=nifty, banknifty=banknifty, sensex=sensex)
+                                  rsi_val=rsi, st_val=st, macd_val=macd, nifty=nifty, banknifty=banknifty, sensex=sensex,
+                                  chart_data=json.dumps(chart_data))
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
