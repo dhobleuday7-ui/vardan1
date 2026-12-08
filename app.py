@@ -4,9 +4,9 @@ import numpy as np
 import random
 import json
 import os
+import requests # 🌟 हे ॲड केलं आहे
 
 app = Flask(__name__)
-# सिक्रेट की (Key सुरक्षित ठेवण्यासाठी)
 app.secret_key = 'vardan_super_secret_key_2024'
 
 HTML_TEMPLATE = """
@@ -185,7 +185,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// Key सेव्ह करण्यासाठी Python ला कॉल करा
 async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
@@ -205,7 +204,6 @@ async function saveKey() {
     }
 }
 
-// Chart Setup
 let chart;
 const ctx = document.getElementById('liveChart').getContext('2d');
 function updateChart(dataPoints) {
@@ -437,8 +435,6 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     else: return price, price
 
-# === नवीन API राऊट्स ===
-
 @app.route('/save_key', methods=['POST'])
 def save_key():
     data = request.get_json()
@@ -462,9 +458,8 @@ def chat():
         return jsonify({"error": "API Key आधी टाका!"})
     
     try:
-        import requests
         res = requests.post(
-           f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}", # 🌟 कॉमा ॲड केला
             headers={"Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": sys_prompt + "\n\nबॉसचा प्रश्न: " + msg}]}]}
         )
@@ -477,7 +472,6 @@ def chat():
     except Exception as e:
         return jsonify({"error": str(e)})
 
-# === मुख्य राऊट ===
 @app.route('/', methods=['GET', 'POST'])
 def home():
     symbol = 'RELIANCE.NS'
