@@ -1,4 +1,4 @@
-from flask import Flask, render_template_string, request, jsonify, session
+from flask import Flask, render_template_string, request, jsonify
 import yfinance as yf
 import numpy as np
 import random
@@ -7,7 +7,6 @@ import requests
 import os
 
 app = Flask(__name__)
-app.secret_key = 'vardan_super_secret_key_2024'
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -16,8 +15,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<!-- 🔥 Live Updates: दर 15 सेकंदाला रिफ्रेश -->
-<meta http-equiv="refresh" content="15">
+<meta http-equiv="refresh" content="30">
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -76,7 +74,7 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
-#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:250px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
+#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org);border-bottom-left-radius:4px}
@@ -187,7 +185,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="sheet">
     <h2>सेटिंग्ज (Gemini API Key)</h2>
     <label for="key">API Key टाकल्याशिवाय AI उत्तर देणार नाही.</label>
-    <input type="password" id="key" autocomplete="off" placeholder="AIza..." value="{{ saved_key }}">
+    <input type="password" id="key" autocomplete="off" placeholder="AIza...">
     <div class="row">
       <button class="pri" onclick="saveKey()">सेव्ह करा</button>
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
@@ -196,6 +194,20 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
+// सोपी API Key सेव्ह पद्धत (localStorage)
+window.onload = function() {
+    const savedKey = localStorage.getItem('vardan_key');
+    if(savedKey) document.getElementById('key').value = savedKey;
+}
+
+function saveKey() {
+    const val = document.getElementById('key').value.trim();
+    if(!val) { alert("कृपया आधी API Key टाका!"); return; }
+    localStorage.setItem('vardan_key', val);
+    document.getElementById('set').classList.remove('open');
+    alert("✅ API Key तुमच्या फोनमध्ये यशस्वीरित्या सेव्ह झाली!");
+}
+
 let currentDept = 'trading';
 let chatHistory = [];
 
@@ -210,25 +222,6 @@ function switchDept(dept) {
     
     addMessage('bot', botMsg);
     chatHistory = [];
-}
-
-async function saveKey() {
-    const val = document.getElementById('key').value.trim();
-    if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    
-    try {
-        const res = await fetch('/save_key', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: val })
-        });
-        if(res.ok) {
-            document.getElementById('set').classList.remove('open');
-            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
-        }
-    } catch(e) {
-        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
-    }
 }
 
 let chart;
@@ -318,6 +311,13 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
+    const apiKey = localStorage.getItem('vardan_key');
+    if (!apiKey) {
+        alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
+        document.getElementById('set').classList.add('open');
+        return;
+    }
+    
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
@@ -327,13 +327,7 @@ async function sendMessage() {
     
     let sysPrompt = "";
     if(currentDept === 'trading') {
-        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर आणि "Self-Strategy Engine". तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. 
-        तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे. जेव्हा बॉस काही विचारेल, तेव्हा तू स्वतः विचार करून त्याला सल्ला दे. तू जगातल्या टॉप ट्रेडर्ससारखा विचार कर. 
-        उत्तर देताना नेहमी सांग: 
-        1. माझं मत (My Opinion)
-        2. धोका (Risk Analysis)
-        3. स्ट्रॅटेजी (Strategy)
-        तू बॉसला भावनांवर नियंत्रण ठेवायला सांगतोस.`;
+        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर. तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे. तू जगातल्या टॉप ट्रेडर्ससारखा विचार कर.`;
     } else {
         sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तू बॉसला शांत राहायला सांगतोस.`;
     }
@@ -345,7 +339,7 @@ async function sendMessage() {
         const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: fullPrompt })
+            body: JSON.stringify({ message: fullPrompt, key: apiKey })
         });
         const data = await res.json();
         
@@ -496,24 +490,12 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     else: return price, price
 
-@app.route('/save_key', methods=['POST'])
-def save_key():
-    data = request.get_json()
-    if data and 'key' in data:
-        session['api_key'] = data['key'].strip()
-        return jsonify({"status": "success"})
-    return jsonify({"status": "error"}), 400
-
-@app.route('/get_key', methods=['GET'])
-def get_key():
-    return jsonify({"key": session.get('api_key', '')})
-
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
     full_prompt = data.get('message')
+    api_key = data.get('key') # Key थेट फ्रंटएंडवरून येईल
     
-    api_key = session.get('api_key')
     if not api_key:
         return jsonify({"error": "API Key आधी टाका!"})
     
@@ -532,7 +514,13 @@ def chat():
     except Exception as e:
         return jsonify({"error": "बॉस, सध्या AI शी कनेक्ट होता येत नाही. कृपया थोड्या वेळाने प्रयत्न करा."})
 
-# === मुख्य राऊट ===
+@app.route('/data', methods=['GET'])
+def get_data():
+    symbol = request.args.get('symbol', 'RELIANCE.NS')
+    price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
+    target, stop_loss = calculate_targets(price, signal)
+    return jsonify({"symbol": symbol, "price": price, "score": score, "signal": signal, "target": target, "stop_loss": stop_loss, "rsi": rsi, "st": st, "macd": macd, "vol": vol, "chart_data": chart_data})
+
 @app.route('/', methods=['GET', 'POST'])
 def home():
     symbol = 'RELIANCE.NS'
@@ -543,12 +531,11 @@ def home():
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
-    saved_key = session.get('api_key', '')
     
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
+                                  chart_data=json.dumps(chart_data))
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
