@@ -510,5 +510,44 @@ def get_key():
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
-    full_prompt = data.get('
-  
+    full_prompt = data.get('message')
+    
+    api_key = session.get('api_key')
+    if not api_key:
+        return jsonify({"error": "API Key आधी टाका!"})
+    
+    try:
+        res = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
+            headers={"Content-Type": "application/json"},
+            json={"contents": [{"parts": [{"text": full_prompt}]}]}
+        )
+        res_data = res.json()
+        if 'candidates' in res_data:
+            reply = res_data['candidates'][0]['content']['parts'][0]['text']
+            return jsonify({"reply": reply})
+        else:
+            return jsonify({"error": res_data.get('error', {}).get('message', 'API Error')})
+    except Exception as e:
+        return jsonify({"error": "बॉस, सध्या AI शी कनेक्ट होता येत नाही. कृपया थोड्या वेळाने प्रयत्न करा."})
+
+# === मुख्य राऊट ===
+@app.route('/', methods=['GET', 'POST'])
+def home():
+    symbol = 'RELIANCE.NS'
+    price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
+    target, stop_loss = calculate_targets(price, signal)
+    quote = get_psychology_quote()
+    top_stocks = get_top_10()
+    nifty = get_index_data("^NSEI")
+    banknifty = get_index_data("^NSEBANK")
+    sensex = get_index_data("^BSESN")
+    saved_key = session.get('api_key', '')
+    
+    return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
+                                  symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
+                                  rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
+                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
