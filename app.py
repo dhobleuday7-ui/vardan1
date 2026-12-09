@@ -16,8 +16,9 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<meta http-equiv="refresh" content="60">
-<title>VARDAN 1 | Super AI Trading</title>
+<!-- 🔥 Live Updates: दर 15 सेकंदाला रिफ्रेश -->
+<meta http-equiv="refresh" content="15">
+<title>VARDAN 2.0 | Live AI Trading</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -98,7 +99,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 1</h1><div class="sub">Super AI Trading</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Live AI Trading</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
@@ -174,7 +175,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div id="log">
-    <div class="m a">Hello Boss! 👋 मी VARDAN 1. माझ्याकडे आता सुपर AI पॉवर आणि स्वतःची स्ट्रॅटेजी आहे. तू मला विचार, मी तुला नक्की सांगेन!</div>
+    <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. जगातला सर्वोत्तम AI ट्रेडिंग पार्टनर. तू मला विचार, मी तुला नक्की सांगेन!</div>
 </div>
 
 <form class="chat-form" id="f" onsubmit="event.preventDefault(); sendMessage();">
@@ -326,7 +327,7 @@ async function sendMessage() {
     
     let sysPrompt = "";
     if(currentDept === 'trading') {
-        sysPrompt = `तू VARDAN 1 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर आणि "Self-Strategy Engine". तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. 
+        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर आणि "Self-Strategy Engine". तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. 
         तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे. जेव्हा बॉस काही विचारेल, तेव्हा तू स्वतः विचार करून त्याला सल्ला दे. तू जगातल्या टॉप ट्रेडर्ससारखा विचार कर. 
         उत्तर देताना नेहमी सांग: 
         1. माझं मत (My Opinion)
@@ -334,7 +335,7 @@ async function sendMessage() {
         3. स्ट्रॅटेजी (Strategy)
         तू बॉसला भावनांवर नियंत्रण ठेवायला सांगतोस.`;
     } else {
-        sysPrompt = `तू VARDAN 1 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तू बॉसला शांत राहायला सांगतोस.`;
+        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तू बॉसला शांत राहायला सांगतोस.`;
     }
     
     let historyStr = chatHistory.map(h => `${h.role}: ${h.text}`).join("\n");
