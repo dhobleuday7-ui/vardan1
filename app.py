@@ -193,7 +193,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 Key सेव्ह करण्यासाठी sessionStorage वापरला आहे (जास्त सुरक्षित)
 window.onload = function() {
     const savedKey = sessionStorage.getItem('vardan_key');
     if(savedKey) document.getElementById('key').value = savedKey;
@@ -204,7 +203,7 @@ function saveKey() {
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
     sessionStorage.setItem('vardan_key', val);
     document.getElementById('set').classList.remove('open');
-    alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
+    alert("✅ API Key यशस्वीरित्या सेव्ह झाली!");
 }
 
 let currentDept = 'trading';
