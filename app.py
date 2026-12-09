@@ -3,8 +3,8 @@ import yfinance as yf
 import numpy as np
 import random
 import json
-import os
 import requests
+import os
 
 app = Flask(__name__)
 app.secret_key = 'vardan_super_secret_key_2024'
@@ -16,12 +16,12 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<meta http-equiv="refresh" content="45">
-<title>VARDAN 1 | Pro AI Trading</title>
+<meta http-equiv="refresh" content="60">
+<title>VARDAN 1 | Super AI Trading</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
-:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444}
+:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444;--purple:#8B5CF6}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{background:var(--bg);color:var(--txt);font-family:"Inter",sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
@@ -37,7 +37,11 @@ header div.t{flex:1}
 .live-item b{display:block;color:var(--sky);}
 
 .dashboard{padding:15px;display:flex;flex-direction:column;gap:12px;flex:none}
-.quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid #8B5CF6;border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
+.quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid var(--purple);border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
+
+.dept-tabs{display:flex;gap:8px;margin-bottom:10px;}
+.dept-tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
+.dept-tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:bold}
 
 .top-list{background:rgba(16,185,129,0.05);border:1px solid var(--green);border-radius:12px;padding:10px;margin-bottom:5px}
 .top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
@@ -56,7 +60,7 @@ header div.t{flex:1}
 .sell-signal{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:var(--red)}
 .wait-signal{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--org)}
 
-.tools-box{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:5px}
+.tools-box{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:5px}
 .tool-item{background:rgba(0,0,0,0.2);padding:8px;border-radius:8px;border:1px solid #2a4a8c;text-align:center;font-size:11px;}
 .tool-item b{display:block;color:var(--sky);font-size:13px;margin-top:3px;}
 
@@ -71,7 +75,7 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
-#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
+#log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:250px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org);border-bottom-left-radius:4px}
@@ -94,7 +98,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 1</h1><div class="sub">Pro AI Trading</div></div>
+  <div class="t"><h1>VARDAN 1</h1><div class="sub">Super AI Trading</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
@@ -105,6 +109,11 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div class="dashboard">
+    <div class="dept-tabs">
+        <div class="dept-tab active" id="tab-trading" onclick="switchDept('trading')">📈 Trading</div>
+        <div class="dept-tab" id="tab-psychology" onclick="switchDept('psychology')">🧠 Psychology</div>
+    </div>
+
     <div class="quote-box">💡 {{ quote }}</div>
 
     <div class="chart-container">
@@ -142,6 +151,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         <div class="tool-item">RSI <b id="rsi-val" style="color:var(--org)">{{ rsi_val }}</b></div>
         <div class="tool-item">SuperTrend <b id="st-val" style="color:var(--sky)">{{ st_val }}</b></div>
         <div class="tool-item">MACD <b id="macd-val" style="color:var(--green)">{{ macd_val }}</b></div>
+        <div class="tool-item">Volume <b id="vol-val" style="color:var(--purple)">{{ vol_val }}</b></div>
     </div>
     
     <div class="profit-calc">
@@ -164,7 +174,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div id="log">
-    <div class="m a">Hello Boss! 👋 मी VARDAN 1. प्रो ट्रेडिंग मोड ऑन. सांग, काय करायचं?</div>
+    <div class="m a">Hello Boss! 👋 मी VARDAN 1. माझ्याकडे आता सुपर AI पॉवर आणि स्वतःची स्ट्रॅटेजी आहे. तू मला विचार, मी तुला नक्की सांगेन!</div>
 </div>
 
 <form class="chat-form" id="f" onsubmit="event.preventDefault(); sendMessage();">
@@ -185,6 +195,22 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
+let currentDept = 'trading';
+let chatHistory = [];
+
+function switchDept(dept) {
+    currentDept = dept;
+    document.querySelectorAll('.dept-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + dept).classList.add('active');
+    
+    let botMsg = "";
+    if(dept === 'trading') botMsg = "📈 बॉस, आता आपण ट्रेडिंग विभागात आहोत. स्टॉक सिग्नल आणि स्ट्रॅटेजी विचारा.";
+    else botMsg = "🧠 बॉस, आता आपण सायकॉलॉजी विभागात आहोत. मनोधैर्य आणि नियम विचारा.";
+    
+    addMessage('bot', botMsg);
+    chatHistory = [];
+}
+
 async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
@@ -266,6 +292,7 @@ async function selectStock(symbol) {
         document.getElementById('rsi-val').innerText = data.rsi;
         document.getElementById('st-val').innerText = data.st;
         document.getElementById('macd-val').innerText = data.macd;
+        document.getElementById('vol-val').innerText = data.vol;
         
         updateChart(data.chart_data);
         calcProfit();
@@ -294,17 +321,36 @@ async function sendMessage() {
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
     
-    const sysPrompt = `तू VARDAN 1 आहेस, बॉसचा AI ट्रेडिंग पार्टनर. तू नेहमी मराठीत उत्तर देतोस.`;
+    chatHistory.push({"role": "user", "text": msg});
+    if(chatHistory.length > 5) chatHistory.shift();
+    
+    let sysPrompt = "";
+    if(currentDept === 'trading') {
+        sysPrompt = `तू VARDAN 1 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर आणि "Self-Strategy Engine". तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. 
+        तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे. जेव्हा बॉस काही विचारेल, तेव्हा तू स्वतः विचार करून त्याला सल्ला दे. तू जगातल्या टॉप ट्रेडर्ससारखा विचार कर. 
+        उत्तर देताना नेहमी सांग: 
+        1. माझं मत (My Opinion)
+        2. धोका (Risk Analysis)
+        3. स्ट्रॅटेजी (Strategy)
+        तू बॉसला भावनांवर नियंत्रण ठेवायला सांगतोस.`;
+    } else {
+        sysPrompt = `तू VARDAN 1 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तू बॉसला शांत राहायला सांगतोस.`;
+    }
+    
+    let historyStr = chatHistory.map(h => `${h.role}: ${h.text}`).join("\n");
+    let fullPrompt = `${sysPrompt}\n\nआधीची चॅट:\n${historyStr}\n\nबॉसचा नवीन प्रश्न: ${msg}`;
     
     try {
         const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: msg, system: sysPrompt })
+            body: JSON.stringify({ message: fullPrompt })
         });
         const data = await res.json();
+        
         if(data.reply) {
             botDiv.innerText = data.reply;
+            chatHistory.push({"role": "bot", "text": data.reply});
         } else {
             botDiv.innerText = data.error || "API ने रिकामं उत्तर दिलं.";
         }
@@ -362,12 +408,21 @@ def calculate_macd(prices):
         else: return "Bearish (-)"
     except: return "N/A"
 
+def calculate_volume(volumes):
+    try:
+        avg_vol = np.mean(volumes[-20:])
+        current_vol = volumes[-1]
+        if current_vol > avg_vol * 1.5: return "High (Spike)"
+        else: return "Normal"
+    except: return "N/A"
+
 def analyze_stock(symbol):
     try:
         stock = yf.Ticker(symbol)
         data = stock.history(period="5d", interval="1h")
         if data.empty or len(data) < 20: return None
         prices = data['Close'].values
+        volumes = data['Volume'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
         deltas = np.diff(prices[-15:])
@@ -376,6 +431,7 @@ def analyze_stock(symbol):
         rsi = 100 - (100 / (1 + (up/down)))
         st = calculate_supertrend(prices)
         macd = calculate_macd(prices)
+        vol = calculate_volume(volumes)
         score = 0
         if momentum > 0: score += 1
         else: score -= 1
@@ -385,7 +441,8 @@ def analyze_stock(symbol):
         elif "SELL" in st: score -= 1
         if "Bullish" in macd: score += 1
         elif "Bearish" in macd: score -= 1
-        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd}
+        if "High" in vol: score += 1
+        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd, "vol": vol}
     except: return None
 
 def get_top_10():
@@ -403,8 +460,9 @@ def get_market_data(symbol):
     stock = yf.Ticker(symbol)
     data = stock.history(period="5d", interval="1h")
     if data.empty or len(data) < 20: 
-        return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A", "N/A", [0,0,0,0,0]
+        return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A", "N/A", "N/A", [0,0,0,0,0]
     prices = data['Close'].values
+    volumes = data['Volume'].values
     current_price = round(prices[-1], 2)
     momentum = prices[-1] - prices[-5]
     deltas = np.diff(prices[-15:])
@@ -413,6 +471,7 @@ def get_market_data(symbol):
     rsi = 100 - (100 / (1 + (up/down)))
     st = calculate_supertrend(prices)
     macd = calculate_macd(prices)
+    vol = calculate_volume(volumes)
     score = 0
     if momentum > 0: score += 1
     else: score -= 1
@@ -422,13 +481,14 @@ def get_market_data(symbol):
     elif "SELL" in st: score -= 1
     if "Bullish" in macd: score += 1
     elif "Bearish" in macd: score -= 1
+    if "High" in vol: score += 1
     if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
     elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
     elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
     elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
     else: signal, signal_class = "WAIT ⏸️", "wait-signal"
     chart_data = [round(p, 2) for p in prices[-10:]]
-    return current_price, score, signal, signal_class, round(rsi,1), st, macd, chart_data
+    return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, chart_data
 
 def calculate_targets(price, signal):
     if "BUY" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
@@ -450,45 +510,5 @@ def get_key():
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
-    msg = data.get('message')
-    sys_prompt = data.get('system')
-    
-    api_key = session.get('api_key')
-    if not api_key:
-        return jsonify({"error": "API Key आधी टाका!"})
-    
-    try:
-        res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
-            headers={"Content-Type": "application/json"},
-            json={"contents": [{"parts": [{"text": sys_prompt + "\n\nबॉसचा प्रश्न: " + msg}]}]}
-        )
-        res_data = res.json()
-        if 'candidates' in res_data:
-            reply = res_data['candidates'][0]['content']['parts'][0]['text']
-            return jsonify({"reply": reply})
-        else:
-            return jsonify({"error": res_data.get('error', {}).get('message', 'API Error')})
-    except Exception as e:
-        return jsonify({"error": "बॉस, सध्या AI शी कनेक्ट होता येत नाही. कृपया थोड्या वेळाने प्रयत्न करा."})
-
-# === मुख्य राऊट ===
-@app.route('/', methods=['GET', 'POST'])
-def home():
-    symbol = 'RELIANCE.NS'
-    price, score, signal, signal_class, rsi, st, macd, chart_data = get_market_data(symbol)
-    target, stop_loss = calculate_targets(price, signal)
-    quote = get_psychology_quote()
-    top_stocks = get_top_10()
-    nifty = get_index_data("^NSEI")
-    banknifty = get_index_data("^NSEBANK")
-    sensex = get_index_data("^BSESN")
-    saved_key = session.get('api_key', '')
-    
-    return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
-                                  symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
-                                  rsi_val=rsi, st_val=st, macd_val=macd, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
-
-if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    full_prompt = data.get('
+  
