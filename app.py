@@ -4,7 +4,6 @@ import numpy as np
 import random
 import json
 import requests
-import os
 
 app = Flask(__name__)
 
@@ -194,18 +193,18 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// सोपी API Key सेव्ह पद्धत (localStorage)
+// 🌟 Key सेव्ह करण्यासाठी sessionStorage वापरला आहे (जास्त सुरक्षित)
 window.onload = function() {
-    const savedKey = localStorage.getItem('vardan_key');
+    const savedKey = sessionStorage.getItem('vardan_key');
     if(savedKey) document.getElementById('key').value = savedKey;
 }
 
 function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    localStorage.setItem('vardan_key', val);
+    sessionStorage.setItem('vardan_key', val);
     document.getElementById('set').classList.remove('open');
-    alert("✅ API Key तुमच्या फोनमध्ये यशस्वीरित्या सेव्ह झाली!");
+    alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
 }
 
 let currentDept = 'trading';
@@ -311,7 +310,7 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
-    const apiKey = localStorage.getItem('vardan_key');
+    const apiKey = sessionStorage.getItem('vardan_key');
     if (!apiKey) {
         alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
         document.getElementById('set').classList.add('open');
