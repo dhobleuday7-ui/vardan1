@@ -18,7 +18,7 @@ HTML_TEMPLATE = """
 <meta name="theme-color" content="#071633">
 <!-- 🔥 Live Updates: दर 15 सेकंदाला रिफ्रेश -->
 <meta http-equiv="refresh" content="15">
-<title>VARDAN 2.0 | Live AI Trading</title>
+<title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -99,7 +99,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Live AI Trading</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">World's Best AI</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
