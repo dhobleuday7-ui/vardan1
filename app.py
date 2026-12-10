@@ -4,22 +4,11 @@ import numpy as np
 import random
 import json
 import requests
-import os
 
 app = Flask(__name__)
 
-# 🌟 सर्व्हरवर Key सेव्ह करण्यासाठी फाईल
-KEY_FILE = "api_key.txt"
-
-def get_saved_key():
-    if os.path.exists(KEY_FILE):
-        with open(KEY_FILE, "r") as f:
-            return f.read().strip()
-    return ""
-
-def save_key_to_file(key):
-    with open(KEY_FILE, "w") as f:
-        f.write(key.strip())
+# 🌟 Key सर्व्हरच्या मेमरीमध्ये सेव्ह करण्यासाठी (सर्वात सोपा आणि पक्का उपाय)
+GLOBAL_API_KEY = ""
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -29,7 +18,6 @@ HTML_TEMPLATE = """
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
 <link rel="manifest" href="/manifest.json">
-<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3135/3135715.png">
 <meta http-equiv="refresh" content="30">
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -209,15 +197,11 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक (दोन्ही ठिकाणी सेव्ह करणार)
+// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक
 async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
     
-    // १. फोनमध्ये सेव्ह करा
-    localStorage.setItem('vardan_key', val);
-    
-    // २. सर्व्हरवर सेव्ह करा
     try {
         const res = await fetch('/save_key', {
             method: 'POST',
@@ -226,10 +210,10 @@ async function saveKey() {
         });
         if(res.ok) {
             document.getElementById('set').classList.remove('open');
-            alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
+            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
         }
     } catch(e) {
-        alert("Key फोनमध्ये सेव्ह झाली आहे, पण सर्व्हरवर सेव्ह होऊ शकली नाही.");
+        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
     }
 }
 
@@ -510,24 +494,25 @@ def calculate_targets(price, signal):
 
 @app.route('/save_key', methods=['POST'])
 def save_key():
+    global GLOBAL_API_KEY
     data = request.get_json()
     if data and 'key' in data:
-        save_key_to_file(data['key'])
+        GLOBAL_API_KEY = data['key'].strip() # 🌟 सर्व्हरच्या मेमरीमध्ये सेव्ह केली
         return jsonify({"status": "success"})
     return jsonify({"status": "error"}), 400
 
 @app.route('/chat', methods=['POST'])
 def chat():
+    global GLOBAL_API_KEY
     data = request.get_json()
     full_prompt = data.get('message')
     
-    api_key = get_saved_key()
-    if not api_key:
+    if not GLOBAL_API_KEY:
         return jsonify({"error": "API Key आधी टाका!"})
     
     try:
         res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GLOBAL_API_KEY}", 
             headers={"Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": full_prompt}]}]}
         )
@@ -549,6 +534,7 @@ def get_data():
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
+    global GLOBAL_API_KEY
     symbol = 'RELIANCE.NS'
     price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
@@ -557,7 +543,7 @@ def home():
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
-    saved_key = get_saved_key()
+    saved_key = GLOBAL_API_KEY # 🌟 मेमरीमधून Key घेतली
     
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
