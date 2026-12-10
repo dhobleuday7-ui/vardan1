@@ -8,7 +8,7 @@ import os
 
 app = Flask(__name__)
 
-# 🌟 सर्व्हरवर Key सेव्ह करण्यासाठी फाईल (वर डिफाइन केली आहे)
+# 🌟 सर्व्हरवर Key सेव्ह करण्यासाठी फाईल
 KEY_FILE = "api_key.txt"
 
 def get_saved_key():
@@ -20,31 +20,6 @@ def get_saved_key():
 def save_key_to_file(key):
     with open(KEY_FILE, "w") as f:
         f.write(key.strip())
-
-# 🌟 PWA साठी Manifest
-@app.route('/manifest.json')
-def manifest():
-    return jsonify({
-        "name": "VARDAN 2.0 AI Trading",
-        "short_name": "VARDAN",
-        "start_url": "/",
-        "display": "standalone",
-        "background_color": "#071633",
-        "theme_color": "#071633",
-        "icons": [{"src": "https://cdn-icons-png.flaticon.com/512/3135/3135715.png", "sizes": "512x512", "type": "image/png"}]
-    })
-
-# 🌟 PWA साठी Service Worker
-@app.route('/sw.js')
-def service_worker():
-    return """
-    self.addEventListener('install', (e) => {
-        e.waitUntil(caches.open('vardan-store').then((cache) => cache.addAll(['/'])));
-    });
-    self.addEventListener('fetch', (e) => {
-        e.respondWith(caches.match(e.request).then((response) => response || fetch(e.request)));
-    });
-    """
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -234,20 +209,15 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 PWA साठी Service Worker रजिस्टर करणे
-if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/sw.js')
-            .then(registration => console.log('SW Registered'))
-            .catch(err => console.log('SW failed', err));
-    });
-}
-
-// Key सेव्ह करण्याचं लॉजिक
+// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक (दोन्ही ठिकाणी सेव्ह करणार)
 async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
     
+    // १. फोनमध्ये सेव्ह करा
+    localStorage.setItem('vardan_key', val);
+    
+    // २. सर्व्हरवर सेव्ह करा
     try {
         const res = await fetch('/save_key', {
             method: 'POST',
@@ -256,10 +226,10 @@ async function saveKey() {
         });
         if(res.ok) {
             document.getElementById('set').classList.remove('open');
-            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
+            alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
         }
     } catch(e) {
-        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
+        alert("Key फोनमध्ये सेव्ह झाली आहे, पण सर्व्हरवर सेव्ह होऊ शकली नाही.");
     }
 }
 
