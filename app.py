@@ -4,8 +4,47 @@ import numpy as np
 import random
 import json
 import requests
+import os
 
 app = Flask(__name__)
+
+# 🌟 सर्व्हरवर Key सेव्ह करण्यासाठी फाईल (वर डिफाइन केली आहे)
+KEY_FILE = "api_key.txt"
+
+def get_saved_key():
+    if os.path.exists(KEY_FILE):
+        with open(KEY_FILE, "r") as f:
+            return f.read().strip()
+    return ""
+
+def save_key_to_file(key):
+    with open(KEY_FILE, "w") as f:
+        f.write(key.strip())
+
+# 🌟 PWA साठी Manifest
+@app.route('/manifest.json')
+def manifest():
+    return jsonify({
+        "name": "VARDAN 2.0 AI Trading",
+        "short_name": "VARDAN",
+        "start_url": "/",
+        "display": "standalone",
+        "background_color": "#071633",
+        "theme_color": "#071633",
+        "icons": [{"src": "https://cdn-icons-png.flaticon.com/512/3135/3135715.png", "sizes": "512x512", "type": "image/png"}]
+    })
+
+# 🌟 PWA साठी Service Worker
+@app.route('/sw.js')
+def service_worker():
+    return """
+    self.addEventListener('install', (e) => {
+        e.waitUntil(caches.open('vardan-store').then((cache) => cache.addAll(['/'])));
+    });
+    self.addEventListener('fetch', (e) => {
+        e.respondWith(caches.match(e.request).then((response) => response || fetch(e.request)));
+    });
+    """
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -14,6 +53,8 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
+<link rel="manifest" href="/manifest.json">
+<link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3135/3135715.png">
 <meta http-equiv="refresh" content="30">
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -184,7 +225,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="sheet">
     <h2>सेटिंग्ज (Gemini API Key)</h2>
     <label for="key">API Key टाकल्याशिवाय AI उत्तर देणार नाही.</label>
-    <input type="password" id="key" autocomplete="off" placeholder="AIza...">
+    <input type="password" id="key" autocomplete="off" placeholder="AIza..." value="{{ saved_key }}">
     <div class="row">
       <button class="pri" onclick="saveKey()">सेव्ह करा</button>
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
@@ -193,17 +234,33 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-window.onload = function() {
-    const savedKey = sessionStorage.getItem('vardan_key');
-    if(savedKey) document.getElementById('key').value = savedKey;
+// 🌟 PWA साठी Service Worker रजिस्टर करणे
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js')
+            .then(registration => console.log('SW Registered'))
+            .catch(err => console.log('SW failed', err));
+    });
 }
 
-function saveKey() {
+// Key सेव्ह करण्याचं लॉजिक
+async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    sessionStorage.setItem('vardan_key', val);
-    document.getElementById('set').classList.remove('open');
-    alert("✅ API Key यशस्वीरित्या सेव्ह झाली!");
+    
+    try {
+        const res = await fetch('/save_key', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: val })
+        });
+        if(res.ok) {
+            document.getElementById('set').classList.remove('open');
+            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
+        }
+    } catch(e) {
+        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
+    }
 }
 
 let currentDept = 'trading';
@@ -309,13 +366,6 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
-    const apiKey = sessionStorage.getItem('vardan_key');
-    if (!apiKey) {
-        alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
-        document.getElementById('set').classList.add('open');
-        return;
-    }
-    
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
@@ -337,7 +387,7 @@ async function sendMessage() {
         const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: fullPrompt, key: apiKey })
+            body: JSON.stringify({ message: fullPrompt })
         });
         const data = await res.json();
         
@@ -488,12 +538,20 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     else: return price, price
 
+@app.route('/save_key', methods=['POST'])
+def save_key():
+    data = request.get_json()
+    if data and 'key' in data:
+        save_key_to_file(data['key'])
+        return jsonify({"status": "success"})
+    return jsonify({"status": "error"}), 400
+
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
     full_prompt = data.get('message')
-    api_key = data.get('key') # Key थेट फ्रंटएंडवरून येईल
     
+    api_key = get_saved_key()
     if not api_key:
         return jsonify({"error": "API Key आधी टाका!"})
     
@@ -529,11 +587,12 @@ def home():
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
+    saved_key = get_saved_key()
     
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data))
+                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
