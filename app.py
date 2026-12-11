@@ -7,7 +7,7 @@ import requests
 
 app = Flask(__name__)
 
-# 🌟 Key सर्व्हरच्या मेमरीमध्ये सेव्ह करण्यासाठी (सर्वात सोपा आणि पक्का उपाय)
+# 🌟 सर्व्हरच्या मेमरीमध्ये Key सेव्ह करण्यासाठी (जास्त सुरक्षित)
 GLOBAL_API_KEY = ""
 
 HTML_TEMPLATE = """
@@ -197,11 +197,15 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक
+// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक (दोन्ही ठिकाणी सेव्ह करणार)
 async function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
     
+    // १. फोनमध्ये सेव्ह करा
+    localStorage.setItem('vardan_key', val);
+    
+    // २. सर्व्हरवर सेव्ह करा
     try {
         const res = await fetch('/save_key', {
             method: 'POST',
@@ -210,10 +214,10 @@ async function saveKey() {
         });
         if(res.ok) {
             document.getElementById('set').classList.remove('open');
-            alert("✅ API Key सर्व्हरवर यशस्वीरित्या सेव्ह झाली!");
+            alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
         }
     } catch(e) {
-        alert("Key सेव्ह करता आली नाही. पुन्हा प्रयत्न करा.");
+        alert("Key फोनमध्ये सेव्ह झाली आहे, पण सर्व्हरवर सेव्ह होऊ शकली नाही.");
     }
 }
 
