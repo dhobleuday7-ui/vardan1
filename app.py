@@ -7,9 +7,6 @@ import requests
 
 app = Flask(__name__)
 
-# 🌟 सर्व्हरच्या मेमरीमध्ये Key सेव्ह करण्यासाठी (जास्त सुरक्षित)
-GLOBAL_API_KEY = ""
-
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="mr">
@@ -17,7 +14,6 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<link rel="manifest" href="/manifest.json">
 <meta http-equiv="refresh" content="30">
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
@@ -188,7 +184,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="sheet">
     <h2>सेटिंग्ज (Gemini API Key)</h2>
     <label for="key">API Key टाकल्याशिवाय AI उत्तर देणार नाही.</label>
-    <input type="password" id="key" autocomplete="off" placeholder="AIza..." value="{{ saved_key }}">
+    <input type="password" id="key" autocomplete="off" placeholder="AIza...">
     <div class="row">
       <button class="pri" onclick="saveKey()">सेव्ह करा</button>
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
@@ -197,28 +193,19 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 Key सेव्ह करण्याचं अचूक लॉजिक (दोन्ही ठिकाणी सेव्ह करणार)
-async function saveKey() {
+// 🌟 Key फक्त फोनमध्ये सेव्ह करणार (सर्वात सोपा आणि पक्का उपाय)
+function saveKey() {
     const val = document.getElementById('key').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    
-    // १. फोनमध्ये सेव्ह करा
     localStorage.setItem('vardan_key', val);
-    
-    // २. सर्व्हरवर सेव्ह करा
-    try {
-        const res = await fetch('/save_key', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: val })
-        });
-        if(res.ok) {
-            document.getElementById('set').classList.remove('open');
-            alert("✅ API Key यशस्वीरित्या सेव्ह झाली! आता चॅटमध्ये विचारा.");
-        }
-    } catch(e) {
-        alert("Key फोनमध्ये सेव्ह झाली आहे, पण सर्व्हरवर सेव्ह होऊ शकली नाही.");
-    }
+    document.getElementById('set').classList.remove('open');
+    alert("✅ API Key तुमच्या फोनमध्ये सेव्ह झाली!");
+}
+
+// पेज लोड झाल्यावर सेव्ह केलेली Key आपोआप भरा
+window.onload = function() {
+    const savedKey = localStorage.getItem('vardan_key');
+    if(savedKey) document.getElementById('key').value = savedKey;
 }
 
 let currentDept = 'trading';
@@ -324,6 +311,13 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
+    const apiKey = localStorage.getItem('vardan_key');
+    if (!apiKey) {
+        alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
+        document.getElementById('set').classList.add('open');
+        return;
+    }
+    
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
@@ -342,10 +336,11 @@ async function sendMessage() {
     let fullPrompt = `${sysPrompt}\n\nआधीची चॅट:\n${historyStr}\n\nबॉसचा नवीन प्रश्न: ${msg}`;
     
     try {
+        // 🌟 Key थेट सर्व्हरला पाठवत आहोत
         const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: fullPrompt })
+            body: JSON.stringify({ message: fullPrompt, key: apiKey })
         });
         const data = await res.json();
         
@@ -498,25 +493,21 @@ def calculate_targets(price, signal):
 
 @app.route('/save_key', methods=['POST'])
 def save_key():
-    global GLOBAL_API_KEY
-    data = request.get_json()
-    if data and 'key' in data:
-        GLOBAL_API_KEY = data['key'].strip() # 🌟 सर्व्हरच्या मेमरीमध्ये सेव्ह केली
-        return jsonify({"status": "success"})
-    return jsonify({"status": "error"}), 400
+    # 🌟 आता Key सर्व्हरवर सेव्ह होत नाही, फक्त फोनमध्ये राहते
+    return jsonify({"status": "success"})
 
 @app.route('/chat', methods=['POST'])
 def chat():
-    global GLOBAL_API_KEY
     data = request.get_json()
     full_prompt = data.get('message')
+    api_key = data.get('key') # 🌟 Key थेट फ्रंटएंडवरून येते
     
-    if not GLOBAL_API_KEY:
+    if not api_key:
         return jsonify({"error": "API Key आधी टाका!"})
     
     try:
         res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={GLOBAL_API_KEY}", 
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
             headers={"Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": full_prompt}]}]}
         )
@@ -538,7 +529,6 @@ def get_data():
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
-    global GLOBAL_API_KEY
     symbol = 'RELIANCE.NS'
     price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
@@ -547,12 +537,11 @@ def home():
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
-    saved_key = GLOBAL_API_KEY # 🌟 मेमरीमधून Key घेतली
     
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
+                                  chart_data=json.dumps(chart_data))
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
