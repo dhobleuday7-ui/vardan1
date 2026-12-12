@@ -30,6 +30,11 @@ h1{font-size:20px;letter-spacing:.14em;font-weight:800;font-family:'Orbitron'}
 header div.t{flex:1}
 .ib{background:var(--card);border:1px solid #2a4a8c;color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
 
+/* 🌟 API Key Input Section */
+.key-section{background:rgba(245, 158, 11, 0.1);border:1px solid var(--org);padding:10px;margin:10px;border-radius:12px;display:flex;gap:8px;align-items:center;}
+.key-section input{flex:1;background:var(--bg);border:1px solid #2a4a8c;color:var(--txt);padding:10px;border-radius:8px;font-size:14px;}
+.key-section button{background:var(--org);color:#000;border:none;padding:10px 15px;border-radius:8px;font-weight:bold;cursor:pointer;}
+
 .live-bar{display:flex;justify-content:space-around;background:var(--bg2);padding:8px;font-size:11px;border-bottom:1px solid #2a4a8c;}
 .live-item{text-align:center;}
 .live-item b{display:block;color:var(--sky);}
@@ -99,6 +104,12 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="t"><h1>VARDAN 2.0</h1><div class="sub">World's Best AI</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
+
+<!-- 🌟 API Key इनपुट थेट स्क्रीनवर -->
+<div class="key-section">
+    <input type="password" id="apiKeyInput" placeholder="AIza... (API Key टाका)" value="{{ saved_key }}">
+    <button onclick="saveKey()">सेव्ह करा</button>
+</div>
 
 <div class="live-bar">
     <div class="live-item">NIFTY 50 <b>{{ nifty }}</b></div>
@@ -182,30 +193,22 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <div id="set">
   <div class="sheet">
-    <h2>सेटिंग्ज (Gemini API Key)</h2>
-    <label for="key">API Key टाकल्याशिवाय AI उत्तर देणार नाही.</label>
-    <input type="password" id="key" autocomplete="off" placeholder="AIza...">
+    <h2>सेटिंग्ज</h2>
+    <label>API Key टाकण्यासाठी वरचा बॉक्स वापरा.</label>
     <div class="row">
-      <button class="pri" onclick="saveKey()">सेव्ह करा</button>
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
     </div>
   </div>
 </div>
 
 <script>
-// 🌟 Key फक्त फोनमध्ये सेव्ह करणार (सर्वात सोपा आणि पक्का उपाय)
+// 🌟 Key थेट URL मध्ये सेव्ह करणार
 function saveKey() {
-    const val = document.getElementById('key').value.trim();
+    const val = document.getElementById('apiKeyInput').value.trim();
     if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    localStorage.setItem('vardan_key', val);
-    document.getElementById('set').classList.remove('open');
-    alert("✅ API Key तुमच्या फोनमध्ये सेव्ह झाली!");
-}
-
-// पेज लोड झाल्यावर सेव्ह केलेली Key आपोआप भरा
-window.onload = function() {
-    const savedKey = localStorage.getItem('vardan_key');
-    if(savedKey) document.getElementById('key').value = savedKey;
+    
+    // Key URL मध्ये टाकून पेज रिफ्रेश करा (यामुळे सर्व्हरला Key मिळेल)
+    window.location.href = `/?key=${encodeURIComponent(val)}`;
 }
 
 let currentDept = 'trading';
@@ -311,10 +314,9 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
-    const apiKey = localStorage.getItem('vardan_key');
+    const apiKey = document.getElementById('apiKeyInput').value.trim();
     if (!apiKey) {
-        alert("आधी ⚙️ मध्ये Gemini API Key टाका, बॉस!");
-        document.getElementById('set').classList.add('open');
+        alert("आधी वरच्या बॉक्समध्ये API Key टाका, बॉस!");
         return;
     }
     
@@ -529,6 +531,10 @@ def get_data():
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
+    # 🌟 URL मधून Key घेणे (जर पाठवली असेल तर)
+    url_key = request.args.get('key')
+    saved_key = url_key if url_key else ''
+    
     symbol = 'RELIANCE.NS'
     price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
@@ -541,7 +547,7 @@ def home():
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data))
+                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
