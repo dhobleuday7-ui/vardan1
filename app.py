@@ -61,6 +61,69 @@ header div.t{flex:1}
 .buy-signal{background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:var(--green)}
 .sell-signal{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:var(--red)}
 .wait-signal{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--org)}
+from flask import Flask, render_template_string, request, jsonify
+import yfinance as yf
+import numpy as np
+import random
+import json
+import requests
+import os
+
+app = Flask(__name__)
+
+# 🌟 Render च्या Environment Variable मधून Key वाचणार
+API_KEY = os.getenv('GEMINI_API_KEY') 
+
+HTML_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#071633">
+<meta http-equiv="refresh" content="30">
+<title>VARDAN 2.0 | World's Best AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444;--purple:#8B5CF6}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{background:var(--bg);color:var(--txt);font-family:"Inter",sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(135deg,var(--bg2),var(--bg));border-bottom:2px solid var(--org)}
+.orb{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd7a8,var(--org) 45%,var(--blue) 100%);flex:none}
+h1{font-size:20px;letter-spacing:.14em;font-weight:800;font-family:'Orbitron'}
+.sub{font-size:12px;color:var(--mut)}
+header div.t{flex:1}
+.ib{background:var(--card);border:1px solid #2a4a8c;color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
+
+.live-bar{display:flex;justify-content:space-around;background:var(--bg2);padding:8px;font-size:11px;border-bottom:1px solid #2a4a8c;}
+.live-item{text-align:center;}
+.live-item b{display:block;color:var(--sky);}
+
+.dashboard{padding:15px;display:flex;flex-direction:column;gap:12px;flex:none}
+.quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid var(--purple);border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
+
+.dept-tabs{display:flex;gap:8px;margin-bottom:10px;}
+.dept-tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
+.dept-tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:bold}
+
+.top-list{background:rgba(16,185,129,0.05);border:1px solid var(--green);border-radius:12px;padding:10px;margin-bottom:5px}
+.top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
+.stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px;align-items:center}
+.stock-item:last-child{border-bottom:none}
+.stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding: 5px 0; text-align: left; font-family: inherit; width: 60%; }
+.stock-btn:hover { color: var(--sky); }
+.stock-item .up{color:var(--green); font-weight:bold;}
+
+.data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.data-box{background:var(--card);padding:12px;border-radius:12px;border:1px solid #2a4a8c;text-align:center}
+.data-box .label{color:var(--mut);font-size:11px;display:block;margin-bottom:5px}
+.data-box .value{font-family:'Orbitron';font-size:16px;font-weight:800}
+.signal-area{text-align:center;padding:12px;border-radius:12px;font-family:'Orbitron';font-size:18px;font-weight:800}
+.buy-signal{background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:var(--green)}
+.sell-signal{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:var(--red)}
+.wait-signal{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--org)}
 
 .tools-box{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:5px}
 .tool-item{background:rgba(0,0,0,0.2);padding:8px;border-radius:8px;border:1px solid #2a4a8c;text-align:center;font-size:11px;}
