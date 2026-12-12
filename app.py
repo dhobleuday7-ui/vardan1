@@ -18,70 +18,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<meta http-equiv="refresh" content="30">
-<title>VARDAN 2.0 | World's Best AI</title>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<style>
-:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444;--purple:#8B5CF6}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%}
-body{background:var(--bg);color:var(--txt);font-family:"Inter",sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:linear-gradient(135deg,var(--bg2),var(--bg));border-bottom:2px solid var(--org)}
-.orb{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffd7a8,var(--org) 45%,var(--blue) 100%);flex:none}
-h1{font-size:20px;letter-spacing:.14em;font-weight:800;font-family:'Orbitron'}
-.sub{font-size:12px;color:var(--mut)}
-header div.t{flex:1}
-.ib{background:var(--card);border:1px solid #2a4a8c;color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
-
-.live-bar{display:flex;justify-content:space-around;background:var(--bg2);padding:8px;font-size:11px;border-bottom:1px solid #2a4a8c;}
-.live-item{text-align:center;}
-.live-item b{display:block;color:var(--sky);}
-
-.dashboard{padding:15px;display:flex;flex-direction:column;gap:12px;flex:none}
-.quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid var(--purple);border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
-
-.dept-tabs{display:flex;gap:8px;margin-bottom:10px;}
-.dept-tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
-.dept-tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:bold}
-
-.top-list{background:rgba(16,185,129,0.05);border:1px solid var(--green);border-radius:12px;padding:10px;margin-bottom:5px}
-.top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
-.stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px;align-items:center}
-.stock-item:last-child{border-bottom:none}
-.stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding: 5px 0; text-align: left; font-family: inherit; width: 60%; }
-.stock-btn:hover { color: var(--sky); }
-.stock-item .up{color:var(--green); font-weight:bold;}
-
-.data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.data-box{background:var(--card);padding:12px;border-radius:12px;border:1px solid #2a4a8c;text-align:center}
-.data-box .label{color:var(--mut);font-size:11px;display:block;margin-bottom:5px}
-.data-box .value{font-family:'Orbitron';font-size:16px;font-weight:800}
-.signal-area{text-align:center;padding:12px;border-radius:12px;font-family:'Orbitron';font-size:18px;font-weight:800}
-.buy-signal{background:rgba(16,185,129,0.1);border:1px solid rgba(16,185,129,0.3);color:var(--green)}
-.sell-signal{background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.3);color:var(--red)}
-.wait-signal{background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);color:var(--org)}
-from flask import Flask, render_template_string, request, jsonify
-import yfinance as yf
-import numpy as np
-import random
-import json
-import requests
-import os
-
-app = Flask(__name__)
-
-# 🌟 Render च्या Environment Variable मधून Key वाचणार
-API_KEY = os.getenv('GEMINI_API_KEY') 
-
-HTML_TEMPLATE = """
-<!DOCTYPE html>
-<html lang="mr">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#071633">
-<meta http-equiv="refresh" content="30">
+<!-- 🌟 AUTO-REFRESH काढून टाकला आहे जेणेकरून चॅट हिस्ट्री डिलीट होणार नाही -->
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -146,7 +83,7 @@ header div.t{flex:1}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org);border-bottom-left-radius:4px}
 form.chat-form{display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg2);border-top:1px solid #2a4a8c;align-items:flex-end}
 textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:14px;padding:11px 14px;font-size:16px;font-family:inherit;resize:none;max-height:120px;min-height:44px}
-.go{background:var(--org);color:#1a0d00;border:0;border-radius:50%;width:48px;height:48px;font-size:20px;flex:none;cursor:pointer}
+.go{background:var(--org);color:#1a0d00;border:0;border-radius:50%;width:48px;height:48px;font-size:20px;flex:none;cursor:pointer;}
 
 #set{position:fixed;inset:0;background:rgba(3,8,22,.88);display:none;align-items:flex-end;z-index:9}
 #set.open{display:flex}
@@ -242,9 +179,9 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. जगातला सर्वोत्तम AI ट्रेडिंग पार्टनर. तू मला विचार, मी तुला नक्की सांगेन!</div>
 </div>
 
-<form class="chat-form" id="f" onsubmit="event.preventDefault(); sendMessage();">
+<form class="chat-form" id="chat-form">
   <textarea id="in" rows="1" placeholder="बॉस, काय विचारताय?"></textarea>
-  <button type="button" class="go" onclick="sendMessage()">➤</button>
+  <button type="button" class="go" id="send-btn">➤</button>
 </form>
 
 <div id="set">
@@ -301,8 +238,10 @@ function updateChart(dataPoints) {
     });
 }
 
-let currentPrice = {{ price }};
-updateChart([currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02]);
+// 🌟 सुरुवातीचा चार्ट सुरक्षित ठेवण्यासाठी बदल
+let currentPrice = parseFloat("{{ price }}") || 100;
+let initialChart = [currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02];
+updateChart(initialChart);
 
 function calcProfit() {
     const qty = parseFloat(document.getElementById('qty').value) || 0;
@@ -321,6 +260,8 @@ async function selectStock(symbol) {
     
     try {
         const response = await fetch(`/data?symbol=${symbol}`);
+        if (!response.ok) throw new Error("Network response was not ok");
+        
         const data = await response.json();
         
         document.getElementById('price-label').innerText = data.symbol + " PRICE";
@@ -329,7 +270,10 @@ async function selectStock(symbol) {
         document.getElementById('score-value').style.color = data.score > 0 ? "var(--green)" : "var(--red)";
         
         signalArea.innerText = data.signal;
-        signalArea.className = "signal-area " + (data.signal.includes('BUY') ? 'buy-signal' : (data.signal.includes('SELL') ? 'sell-signal' : 'wait-signal'));
+        // 🌟 सिग्नलचा रंग अचूक ठेवण्यासाठी बदल
+        if (data.signal.includes('BUY')) signalArea.className = "signal-area buy-signal";
+        else if (data.signal.includes('SELL')) signalArea.className = "signal-area sell-signal";
+        else signalArea.className = "signal-area wait-signal";
         
         document.getElementById('target-value').innerText = "₹" + data.target;
         document.getElementById('stop-value').innerText = "₹" + data.stop_loss;
@@ -338,11 +282,16 @@ async function selectStock(symbol) {
         document.getElementById('macd-val').innerText = data.macd;
         document.getElementById('vol-val').innerText = data.vol;
         
-        updateChart(data.chart_data);
+        // 🌟 चार्टसाठी डेटा सुरक्षित असल्याची खात्री करणे
+        if(data.chart_data && data.chart_data.length > 0) {
+            updateChart(data.chart_data);
+        }
         calcProfit();
         
     } catch (e) {
-        alert("डेटा आणता आला नाही.");
+        alert("डेटा आणता आला नाही. (सर्व्हर एरर किंवा मार्केट बंद)");
+        signalArea.innerText = "ERROR";
+        signalArea.className = "signal-area wait-signal";
     }
 }
 
@@ -391,12 +340,23 @@ async function sendMessage() {
             chatHistory.push({"role": "bot", "text": data.reply});
         } else {
             botDiv.innerText = data.error || "API ने रिकामं उत्तर दिलं.";
+            botDiv.style.color = "var(--red)";
         }
     } catch (e) {
-        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही.";
+        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. (सर्व्हर एरर)";
         botDiv.style.color = "var(--red)";
     }
 }
+
+document.getElementById('send-btn').addEventListener('click', function(e) {
+    e.preventDefault();
+    sendMessage();
+});
+
+document.getElementById('chat-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    sendMessage();
+});
 </script>
 </body>
 </html>
@@ -495,38 +455,43 @@ def get_top_10():
     return results[:10]
 
 def get_market_data(symbol):
-    stock = yf.Ticker(symbol)
-    data = stock.history(period="5d", interval="1h")
-    if data.empty or len(data) < 20: 
-        return 0, 0, "WAIT ⏸️", "wait-signal", 0, "N/A", "N/A", "N/A", [0,0,0,0,0]
-    prices = data['Close'].values
-    volumes = data['Volume'].values
-    current_price = round(prices[-1], 2)
-    momentum = prices[-1] - prices[-5]
-    deltas = np.diff(prices[-15:])
-    up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
-    down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
-    rsi = 100 - (100 / (1 + (up/down)))
-    st = calculate_supertrend(prices)
-    macd = calculate_macd(prices)
-    vol = calculate_volume(volumes)
-    score = 0
-    if momentum > 0: score += 1
-    else: score -= 1
-    if rsi > 70: score -= 1
-    elif rsi < 30: score += 1
-    if "BUY" in st: score += 1
-    elif "SELL" in st: score -= 1
-    if "Bullish" in macd: score += 1
-    elif "Bearish" in macd: score -= 1
-    if "High" in vol: score += 1
-    if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
-    elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
-    elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
-    elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
-    else: signal, signal_class = "WAIT ⏸️", "wait-signal"
-    chart_data = [round(p, 2) for p in prices[-10:]]
-    return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, chart_data
+    try:
+        stock = yf.Ticker(symbol)
+        data = stock.history(period="5d", interval="1h")
+        # 🌟 डेटा नसेल तर सुरक्षित व्हॅल्यू परत करणे जेणेकरून चार्ट क्रॅश होणार नाही
+        if data.empty or len(data) < 20: 
+            return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+            
+        prices = data['Close'].values
+        volumes = data['Volume'].values
+        current_price = round(prices[-1], 2)
+        momentum = prices[-1] - prices[-5]
+        deltas = np.diff(prices[-15:])
+        up = deltas[deltas > 0].sum() / 14 if len(deltas[deltas > 0]) > 0 else 0
+        down = -deltas[deltas < 0].sum() / 14 if len(deltas[deltas < 0]) > 0 else 1
+        rsi = 100 - (100 / (1 + (up/down)))
+        st = calculate_supertrend(prices)
+        macd = calculate_macd(prices)
+        vol = calculate_volume(volumes)
+        score = 0
+        if momentum > 0: score += 1
+        else: score -= 1
+        if rsi > 70: score -= 1
+        elif rsi < 30: score += 1
+        if "BUY" in st: score += 1
+        elif "SELL" in st: score -= 1
+        if "Bullish" in macd: score += 1
+        elif "Bearish" in macd: score -= 1
+        if "High" in vol: score += 1
+        if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
+        elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
+        elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
+        elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
+        else: signal, signal_class = "WAIT ⏸️", "wait-signal"
+        chart_data = [round(p, 2) for p in prices[-10:]]
+        return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, chart_data
+    except Exception as e:
+        return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
 
 def calculate_targets(price, signal):
     if "BUY" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
@@ -538,24 +503,34 @@ def chat():
     data = request.get_json()
     full_prompt = data.get('message')
     
-    # 🌟 Key थेट Environment Variable मधून वाचली
     if not API_KEY:
         return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही!"})
     
     try:
-        res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={API_KEY}", 
-            headers={"Content-Type": "application/json"},
-            json={"contents": [{"parts": [{"text": full_prompt}]}]}
-        )
+        # 🌟 मॉडेलचे नाव बरोबर केले (gemini-1.5-flash)
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={API_KEY}"
+        headers = {"Content-Type": "application/json"}
+        payload = {"contents": [{"parts": [{"text": full_prompt}]}]}
+        
+        # 🌟 timeout टाकले आहे जेणेकरून सर्व्हर हँग होणार नाही
+        res = requests.post(url, headers=headers, json=payload, timeout=15)
         res_data = res.json()
-        if 'candidates' in res_data:
-            reply = res_data['candidates'][0]['content']['parts'][0]['text']
-            return jsonify({"reply": reply})
+        
+        # 🌟 सुरक्षित JSON पार्सिंग (Safe Parsing)
+        if 'candidates' in res_data and len(res_data['candidates']) > 0:
+            try:
+                reply = res_data['candidates'][0]['content']['parts'][0]['text']
+                return jsonify({"reply": reply})
+            except (KeyError, IndexError):
+                return jsonify({"error": "AI ने रिकामं उत्तर दिलं. पुन्हा प्रयत्न करा."})
         else:
-            return jsonify({"error": res_data.get('error', {}).get('message', 'API Error')})
+            error_msg = res_data.get('error', {}).get('message', 'API Error')
+            return jsonify({"error": f"API Error: {error_msg}"})
+            
+    except requests.exceptions.Timeout:
+        return jsonify({"error": "सर्व्हर लोड आहे. कृपया ३० सेकंद थांबून पुन्हा प्रयत्न करा."})
     except Exception as e:
-        return jsonify({"error": "बॉस, सध्या AI शी कनेक्ट होता येत नाही. कृपया थोड्या वेळाने प्रयत्न करा."})
+        return jsonify({"error": f"कनेक्शन एरर: {str(e)}"})
 
 @app.route('/data', methods=['GET'])
 def get_data():
