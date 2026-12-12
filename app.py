@@ -4,8 +4,12 @@ import numpy as np
 import random
 import json
 import requests
+import os
 
 app = Flask(__name__)
+
+# 🌟 Render च्या Environment Variable मधून Key वाचणार
+API_KEY = os.getenv('GEMINI_API_KEY') 
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -29,11 +33,6 @@ h1{font-size:20px;letter-spacing:.14em;font-weight:800;font-family:'Orbitron'}
 .sub{font-size:12px;color:var(--mut)}
 header div.t{flex:1}
 .ib{background:var(--card);border:1px solid #2a4a8c;color:var(--txt);border-radius:12px;width:42px;height:42px;font-size:19px;cursor:pointer}
-
-/* 🌟 API Key Input Section */
-.key-section{background:rgba(245, 158, 11, 0.1);border:1px solid var(--org);padding:10px;margin:10px;border-radius:12px;display:flex;gap:8px;align-items:center;}
-.key-section input{flex:1;background:var(--bg);border:1px solid #2a4a8c;color:var(--txt);padding:10px;border-radius:8px;font-size:14px;}
-.key-section button{background:var(--org);color:#000;border:none;padding:10px 15px;border-radius:8px;font-weight:bold;cursor:pointer;}
 
 .live-bar{display:flex;justify-content:space-around;background:var(--bg2);padding:8px;font-size:11px;border-bottom:1px solid #2a4a8c;}
 .live-item{text-align:center;}
@@ -104,12 +103,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="t"><h1>VARDAN 2.0</h1><div class="sub">World's Best AI</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
-
-<!-- 🌟 API Key इनपुट थेट स्क्रीनवर -->
-<div class="key-section">
-    <input type="password" id="apiKeyInput" placeholder="AIza... (API Key टाका)" value="{{ saved_key }}">
-    <button onclick="saveKey()">सेव्ह करा</button>
-</div>
 
 <div class="live-bar">
     <div class="live-item">NIFTY 50 <b>{{ nifty }}</b></div>
@@ -194,7 +187,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 <div id="set">
   <div class="sheet">
     <h2>सेटिंग्ज</h2>
-    <label>API Key टाकण्यासाठी वरचा बॉक्स वापरा.</label>
+    <label>API Key सर्व्हरवर सुरक्षित आहे.</label>
     <div class="row">
       <button onclick="document.getElementById('set').classList.remove('open')">बंद</button>
     </div>
@@ -202,15 +195,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <script>
-// 🌟 Key थेट URL मध्ये सेव्ह करणार
-function saveKey() {
-    const val = document.getElementById('apiKeyInput').value.trim();
-    if(!val) { alert("कृपया आधी API Key टाका!"); return; }
-    
-    // Key URL मध्ये टाकून पेज रिफ्रेश करा (यामुळे सर्व्हरला Key मिळेल)
-    window.location.href = `/?key=${encodeURIComponent(val)}`;
-}
-
 let currentDept = 'trading';
 let chatHistory = [];
 
@@ -314,12 +298,6 @@ async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
     
-    const apiKey = document.getElementById('apiKeyInput').value.trim();
-    if (!apiKey) {
-        alert("आधी वरच्या बॉक्समध्ये API Key टाका, बॉस!");
-        return;
-    }
-    
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विचार करतोय...');
@@ -338,11 +316,10 @@ async function sendMessage() {
     let fullPrompt = `${sysPrompt}\n\nआधीची चॅट:\n${historyStr}\n\nबॉसचा नवीन प्रश्न: ${msg}`;
     
     try {
-        // 🌟 Key थेट सर्व्हरला पाठवत आहोत
         const res = await fetch(`/chat`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ message: fullPrompt, key: apiKey })
+            body: JSON.stringify({ message: fullPrompt })
         });
         const data = await res.json();
         
@@ -493,23 +470,18 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     else: return price, price
 
-@app.route('/save_key', methods=['POST'])
-def save_key():
-    # 🌟 आता Key सर्व्हरवर सेव्ह होत नाही, फक्त फोनमध्ये राहते
-    return jsonify({"status": "success"})
-
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
     full_prompt = data.get('message')
-    api_key = data.get('key') # 🌟 Key थेट फ्रंटएंडवरून येते
     
-    if not api_key:
-        return jsonify({"error": "API Key आधी टाका!"})
+    # 🌟 Key थेट Environment Variable मधून वाचली
+    if not API_KEY:
+        return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही!"})
     
     try:
         res = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={api_key}", 
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={API_KEY}", 
             headers={"Content-Type": "application/json"},
             json={"contents": [{"parts": [{"text": full_prompt}]}]}
         )
@@ -531,10 +503,6 @@ def get_data():
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
-    # 🌟 URL मधून Key घेणे (जर पाठवली असेल तर)
-    url_key = request.args.get('key')
-    saved_key = url_key if url_key else ''
-    
     symbol = 'RELIANCE.NS'
     price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
@@ -547,7 +515,7 @@ def home():
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data), saved_key=saved_key)
+                                  chart_data=json.dumps(chart_data))
 
 if __name__ == '__main__':
     app.run(debug=True, port=5000)
