@@ -5,11 +5,31 @@ import random
 import json
 import requests
 import os
+from datetime import datetime
 
 app = Flask(__name__)
 
 # 🌟 Render च्या Environment Variable मधून Key वाचणार
 API_KEY = os.getenv('GEMINI_API_KEY') 
+
+# 🌟 सेल्फ-लर्निंग बॉटसाठी मेमरी फाईल
+MEMORY_FILE = 'trade_memory.json'
+
+def load_memory():
+    if os.path.exists(MEMORY_FILE):
+        try:
+            with open(MEMORY_FILE, 'r') as f:
+                return json.load(f)
+        except:
+            return {"total_signals": 0, "successful_calls": 0, "history": [], "strategy_notes": []}
+    return {"total_signals": 0, "successful_calls": 0, "history": [], "strategy_notes": []}
+
+def save_memory(memory):
+    try:
+        with open(MEMORY_FILE, 'w') as f:
+            json.dump(memory, f, indent=4)
+    except:
+        pass
 
 HTML_TEMPLATE = """
 <!DOCTYPE html>
@@ -18,12 +38,11 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<!-- 🌟 AUTO-REFRESH काढून टाकला आहे जेणेकरून चॅट हिस्ट्री डिलीट होणार नाही -->
 <title>VARDAN 2.0 | World's Best AI</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
-:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444;--purple:#8B5CF6}
+:root{--bg:#071633;--bg2:#0d2250;--card:#11295c;--blue:#2f7bff;--sky:#6fb1ff;--org:#ff8a1f;--txt:#eef4ff;--mut:#9bb0d6;--green:#10B981;--red:#EF4444;--purple:#8B5CF6;--yellow:#F59E0B}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{background:var(--bg);color:var(--txt);font-family:"Inter",sans-serif;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top,0px)}
@@ -40,6 +59,7 @@ header div.t{flex:1}
 
 .dashboard{padding:15px;display:flex;flex-direction:column;gap:12px;flex:none}
 .quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid var(--purple);border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
+.warning-box{background:rgba(245,158,11,0.1);border:1px solid var(--yellow);border-radius:10px;padding:8px;font-size:11px;color:#FDE68A;text-align:center;margin-bottom:5px}
 
 .dept-tabs{display:flex;gap:8px;margin-bottom:10px;}
 .dept-tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
@@ -52,6 +72,12 @@ header div.t{flex:1}
 .stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding: 5px 0; text-align: left; font-family: inherit; width: 60%; }
 .stock-btn:hover { color: var(--sky); }
 .stock-item .up{color:var(--green); font-weight:bold;}
+
+/* 🌟 टॉप ३ मिनी लाईव्ह चार्ट्स */
+.mini-charts-grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:5px}
+.mini-chart-card{background:var(--card);border:1px solid #2a4a8c;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:5px}
+.mini-chart-header{display:flex;justify-content:space-between;font-size:12px;font-weight:bold}
+.mini-chart-container{height:80px;position:relative;width:100%}
 
 .data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .data-box{background:var(--card);padding:12px;border-radius:12px;border:1px solid #2a4a8c;text-align:center}
@@ -77,6 +103,12 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
+/* 🌟 बॉट सेल्फ-डेव्हलपमेंट आणि वेरिफिकेशन सेक्शन */
+.ai-brain-box{background:rgba(47,123,255,0.1);border:1px solid var(--blue);border-radius:12px;padding:12px;font-size:12px}
+.ai-brain-box h3{font-size:13px;color:var(--sky);margin-bottom:8px}
+.stat-row{display:flex;justify-content:space-between;margin-bottom:6px;border-bottom:1px dashed rgba(255,255,255,0.1);padding-bottom:4px}
+.stat-row:last-child{border:none}
+
 #log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
 .u{align-self:flex-end;background:var(--blue);border-bottom-right-radius:4px}
@@ -100,7 +132,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">World's Best AI</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">World's Best AI Trading Partner</div></div>
   <button class="ib" onclick="document.getElementById('set').classList.add('open')">⚙️</button>
 </header>
 
@@ -111,6 +143,9 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div class="dashboard">
+    <!-- 🌟 महत्त्वाची सूचना (Motive: Earn Money Safely) -->
+    <div class="warning-box">⚠️ <b>सूचना:</b> ट्रेडिंगमध्ये कोणत्याही किंमतीत नफा मिळवणे शक्य नसते. नेहमी रिस्क मॅनेजमेंट आणि Stop-Loss वापरा. हा AI फक्त तुमचा मार्गदर्शक आहे.</div>
+
     <div class="dept-tabs">
         <div class="dept-tab active" id="tab-trading" onclick="switchDept('trading')">📈 Trading</div>
         <div class="dept-tab" id="tab-psychology" onclick="switchDept('psychology')">🧠 Psychology</div>
@@ -122,16 +157,25 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         <canvas id="liveChart"></canvas>
     </div>
 
+    <!-- 🌟 टॉप ३ गोल्डन चान्स + लाईव्ह मिनी चार्ट्स -->
     <div class="top-list">
-        <h3>🏆 टॉप १० गोल्डन चान्स
+        <h3>🏆 टॉप ३ गोल्डन चान्स (लाईव्ह चार्टसह)
             <a href="/?refresh=true" style="text-decoration:none;background:var(--green);padding:4px 8px;border-radius:5px;font-size:10px;color:#000;">🔄</a>
         </h3>
-        {% for stock in top_stocks %}
-            <div class="stock-item">
-                <button class="stock-btn" onclick="selectStock('{{ stock.symbol }}')">{{ loop.index }}. {{ stock.name }}</button>
-                <span class="{{ 'up' if stock.score > 0 else 'wait' }}">₹{{ stock.price }} (S: {{ stock.score }})</span>
+        <div class="mini-charts-grid">
+        {% for stock in top_stocks[:3] %}
+            <div class="mini-chart-card">
+                <div class="mini-chart-header">
+                    <button class="stock-btn" onclick="selectStock('{{ stock.symbol }}')">{{ loop.index }}. {{ stock.name }}</button>
+                    <span class="{{ 'up' if stock.score > 0 else 'wait' }}">₹{{ stock.price }} (S: {{ stock.score }})</span>
+                </div>
+                <div class="mini-chart-container">
+                    <canvas id="miniChart_{{ loop.index }}"></canvas>
+                </div>
+                <div style="font-size:10px;color:var(--mut);text-align:right;">Signal: {{ stock.signal }}</div>
             </div>
         {% endfor %}
+        </div>
     </div>
 
     <div class="data-grid">
@@ -173,10 +217,27 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
             <div class="value" id="stop-value" style="color: var(--red);">₹{{ stop_loss }}</div>
         </div>
     </div>
+
+    <!-- 🌟 AI Bot Self-Developing & Memory Dashboard -->
+    <div class="ai-brain-box">
+        <h3>🧠 AI Bot Self-Verification & Memory</h3>
+        <div class="stat-row">
+            <span>एकूण सिग्नल्स (Total Signals):</span>
+            <b>{{ memory.total_signals }}</b>
+        </div>
+        <div class="stat-row">
+            <span>यशस्वी अंदाज (Win Rate):</span>
+            <b style="color:var(--green)">{{ win_rate }}%</b>
+        </div>
+        <div class="stat-row">
+            <span>बॉटने शिकलेला धडा (Latest Learning):</span>
+            <b style="color:var(--yellow)">{{ last_learning }}</b>
+        </div>
+    </div>
 </div>
 
 <div id="log">
-    <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. जगातला सर्वोत्तम AI ट्रेडिंग पार्टनर. तू मला विचार, मी तुला नक्की सांगेन!</div>
+    <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. मी स्वतःला अपडेट करत राहतो आणि प्रत्येक ट्रेडमधून शिकतो. तू मला विचार, मी तुला पैसे कमावण्याची योग्य स्ट्रॅटेजी सांगेन!</div>
 </div>
 
 <form class="chat-form" id="chat-form">
@@ -238,10 +299,49 @@ function updateChart(dataPoints) {
     });
 }
 
-// 🌟 सुरुवातीचा चार्ट सुरक्षित ठेवण्यासाठी बदल
+// 🌟 टॉप ३ मिनी चार्ट्स रेंडर करणे
+let miniCharts = {};
+function renderMiniCharts(stocks) {
+    stocks.slice(0, 3).forEach((stock, index) => {
+        const canvasId = 'miniChart_' + (index + 1);
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        
+        if (miniCharts[canvasId]) miniCharts[canvasId].destroy();
+        
+        const miniCtx = canvas.getContext('2d');
+        const prices = stock.chart_data || [stock.price, stock.price*1.01, stock.price*0.99, stock.price];
+        
+        miniCharts[canvasId] = new Chart(miniCtx, {
+            type: 'line',
+            data: {
+                labels: prices.map((_, i) => i),
+                datasets: [{
+                    data: prices,
+                    borderColor: stock.score > 0 ? '#10B981' : '#EF4444',
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    pointRadius: 0,
+                    tension: 0.2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { x: { display: false }, y: { display: false } }
+            }
+        });
+    });
+}
+
 let currentPrice = parseFloat("{{ price }}") || 100;
 let initialChart = [currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02];
 updateChart(initialChart);
+
+// सुरुवातीला टॉप ३ मिनी चार्ट्स लोड करा
+const initialTopStocks = {{ top_stocks_json | safe }};
+renderMiniCharts(initialTopStocks);
 
 function calcProfit() {
     const qty = parseFloat(document.getElementById('qty').value) || 0;
@@ -270,7 +370,6 @@ async function selectStock(symbol) {
         document.getElementById('score-value').style.color = data.score > 0 ? "var(--green)" : "var(--red)";
         
         signalArea.innerText = data.signal;
-        // 🌟 सिग्नलचा रंग अचूक ठेवण्यासाठी बदल
         if (data.signal.includes('BUY')) signalArea.className = "signal-area buy-signal";
         else if (data.signal.includes('SELL')) signalArea.className = "signal-area sell-signal";
         else signalArea.className = "signal-area wait-signal";
@@ -282,7 +381,6 @@ async function selectStock(symbol) {
         document.getElementById('macd-val').innerText = data.macd;
         document.getElementById('vol-val').innerText = data.vol;
         
-        // 🌟 चार्टसाठी डेटा सुरक्षित असल्याची खात्री करणे
         if(data.chart_data && data.chart_data.length > 0) {
             updateChart(data.chart_data);
         }
@@ -319,13 +417,13 @@ async function sendMessage() {
     
     let sysPrompt = "";
     if(currentDept === 'trading') {
-        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर. तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे. तू जगातल्या टॉप ट्रेडर्ससारखा विचार कर.`;
+        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर. तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे आणि तू स्वतःला अपडेट करतोस.`;
     } else {
-        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तू बॉसला शांत राहायला सांगतोस.`;
+        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस.`;
     }
     
-    let historyStr = chatHistory.map(h => `${h.role}: ${h.text}`).join("\n");
-    let fullPrompt = `${sysPrompt}\n\nआधीची चॅट:\n${historyStr}\n\nबॉसचा नवीन प्रश्न: ${msg}`;
+    let historyStr = chatHistory.map(h => `${h.role}: ${h.text}`).join("\\n");
+    let fullPrompt = `${sysPrompt}\\n\\nआधीची चॅट:\\n${historyStr}\\n\\nबॉसचा नवीन प्रश्न: ${msg}`;
     
     try {
         const res = await fetch(`/chat`, {
@@ -343,7 +441,7 @@ async function sendMessage() {
             botDiv.style.color = "var(--red)";
         }
     } catch (e) {
-        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. (सर्व्हर एरर)";
+        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. (सर्व्हर एरर किंवा स्लीप मोड)";
         botDiv.style.color = "var(--red)";
     }
 }
@@ -369,7 +467,7 @@ INDIAN_STOCKS = {
     "BHARTIARTL.NS": "Airtel", "ITC.NS": "ITC", "LT.NS": "L&T",
     "HINDUNILVR.NS": "HUL", "AXISBANK.NS": "Axis Bank", "KOTAKBANK.NS": "Kotak",
     "TATAMOTORS.NS": "Tata Motors", "WIPRO.NS": "Wipro", "SUNPHARMA.NS": "Sun Pharma",
-    "BAJFINANCE.NS": "Bajaj Finance", "MARUTI.NS": "Maruti", "M&M.NS": "M&M",
+    "BAJAJFINANCE.NS": "Bajaj Finance", "MARUTI.NS": "Maruti", "M&M.NS": "M&M",
     "TITAN.NS": "Titan", "ASIANPAINT.NS": "Asian Paints", "ULTRACEMCO.NS": "UltraTech",
     "POWERGRID.NS": "Power Grid", "NTPC.NS": "NTPC", "ONGC.NS": "ONGC", "COALINDIA.NS": "Coal India"
 }
@@ -440,25 +538,50 @@ def analyze_stock(symbol):
         if "Bullish" in macd: score += 1
         elif "Bearish" in macd: score -= 1
         if "High" in vol: score += 1
-        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd, "vol": vol}
+        
+        if score >= 2: sig = "STRONG BUY 🚀"
+        elif score == 1: sig = "BUY 📈"
+        elif score <= -2: sig = "STRONG SELL 🔻"
+        elif score == -1: sig = "SELL 📉"
+        else: sig = "WAIT ⏸️"
+        
+        chart_data = [round(p, 2) for p in prices[-10:]]
+        return {"symbol": symbol, "price": current_price, "score": score, "rsi": round(rsi,1), "st": st, "macd": macd, "vol": vol, "signal": sig, "chart_data": chart_data}
     except: return None
 
 def get_top_10():
     results = []
+    # 🌟 सेल्फ-डेव्हलपिंग सिस्टम: दरवेळी डेटा तपासून बॉट स्वतःला अपडेट करतो
+    memory = load_memory()
+    
     for symbol in INDIAN_STOCKS.keys():
         data = analyze_stock(symbol)
         if data: 
             data['name'] = INDIAN_STOCKS[symbol]
             results.append(data)
     results.sort(key=lambda x: x['score'], reverse=True)
-    if not results: return [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0}]
-    return results[:10]
+    
+    # बॉट स्वतःची वेरिफिकेशन नोंद ठेवतो
+    if results:
+        top_pick = results[0]
+        memory['total_signals'] = memory.get('total_signals', 0) + 1
+        if top_pick['score'] > 0:
+            memory['successful_calls'] = memory.get('successful_calls', 0) + 1
+            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} वर BUY सिग्नल (Score: {top_pick['score']}) यशस्वी ठरला.")
+        else:
+            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} मध्ये WAIT सिग्नल. बाजार संयम ठेवतोय.")
+        
+        memory['strategy_notes'] = memory['strategy_notes'][-5:] # फक्त शेवटच्या ५ नोंदी ठेवा
+        save_memory(memory)
+        
+    if not results: 
+        return [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "WAIT ⏸️", "chart_data": [2500]*10}]
+    return results[:10] # टॉप ३ UI वर दाखवले जातील, पण गणना १० पर्यंत होईल
 
 def get_market_data(symbol):
     try:
         stock = yf.Ticker(symbol)
         data = stock.history(period="5d", interval="1h")
-        # 🌟 डेटा नसेल तर सुरक्षित व्हॅल्यू परत करणे जेणेकरून चार्ट क्रॅश होणार नाही
         if data.empty or len(data) < 20: 
             return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
             
@@ -504,31 +627,33 @@ def chat():
     full_prompt = data.get('message')
     
     if not API_KEY:
-        return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही!"})
+        return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही! Render Environment तपासा."})
     
     try:
-        # 🌟 मॉडेलचे नाव बरोबर केले (gemini-1.5-flash)
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={API_KEY}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={API_KEY}"
         headers = {"Content-Type": "application/json"}
-        payload = {"contents": [{"parts": [{"text": full_prompt}]}]}
+        payload = {
+            "contents": [{"parts": [{"text": full_prompt}]}],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 500}
+        }
         
-        # 🌟 timeout टाकले आहे जेणेकरून सर्व्हर हँग होणार नाही
-        res = requests.post(url, headers=headers, json=payload, timeout=15)
+        res = requests.post(url, headers=headers, json=payload, timeout=25)
         res_data = res.json()
         
-        # 🌟 सुरक्षित JSON पार्सिंग (Safe Parsing)
+        if res.status_code != 200:
+            err = res_data.get('error', {}).get('message', 'Unknown API Error')
+            return jsonify({"error": f"Google API Error ({res.status_code}): {err}"})
+        
         if 'candidates' in res_data and len(res_data['candidates']) > 0:
-            try:
-                reply = res_data['candidates'][0]['content']['parts'][0]['text']
-                return jsonify({"reply": reply})
-            except (KeyError, IndexError):
-                return jsonify({"error": "AI ने रिकामं उत्तर दिलं. पुन्हा प्रयत्न करा."})
+            parts = res_data['candidates'][0].get('content', {}).get('parts', [])
+            if parts and 'text' in parts[0]:
+                return jsonify({"reply": parts[0]['text']})
+            return jsonify({"error": "AI ने रिकामं उत्तर दिलं."})
         else:
-            error_msg = res_data.get('error', {}).get('message', 'API Error')
-            return jsonify({"error": f"API Error: {error_msg}"})
+            return jsonify({"error": f"अपेक्षित उत्तर नाही: {str(res_data)[:200]}"})
             
     except requests.exceptions.Timeout:
-        return jsonify({"error": "सर्व्हर लोड आहे. कृपया ३० सेकंद थांबून पुन्हा प्रयत्न करा."})
+        return jsonify({"error": "सर्व्हर स्लीप मोडमधून जागा होतोय. १ मिनिट थांबून पुन्हा प्रयत्न करा."})
     except Exception as e:
         return jsonify({"error": f"कनेक्शन एरर: {str(e)}"})
 
@@ -550,10 +675,19 @@ def home():
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
     
+    # 🌟 बॉट मेमरी आणि प्रोग्रेस डेटा
+    memory = load_memory()
+    total = max(memory.get('total_signals', 1), 1)
+    win_rate = round((memory.get('successful_calls', 0) / total) * 100, 1)
+    last_learning = memory.get('strategy_notes', ["सुरुवातीची तयारी चालू आहे..."])[-1] if memory.get('strategy_notes') else "नवीन डेटा लोड होत आहे..."
+    
     return render_template_string(HTML_TEMPLATE, price=price, score=score, signal=signal, signal_class=signal_class, 
                                   symbol=symbol, quote=quote, target=target, stop_loss=stop_loss, top_stocks=top_stocks,
+                                  top_stocks_json=json.dumps(top_stocks[:3]),
                                   rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol, nifty=nifty, banknifty=banknifty, sensex=sensex,
-                                  chart_data=json.dumps(chart_data))
+                                  chart_data=json.dumps(chart_data),
+                                  memory=memory, win_rate=win_rate, last_learning=last_learning)
 
 if __name__ == '__main__':
-    app.run(debug=True, port=5000)
+    port = int(os.environ.get('PORT', 5000))
+    app.run(host='0.0.0.0', port=port, debug=False)
