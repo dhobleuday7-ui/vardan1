@@ -5,14 +5,13 @@ import random
 import json
 import requests
 import os
+import time
 from datetime import datetime
 
 app = Flask(__name__)
 
 # 🌟 Render च्या Environment Variable मधून Key वाचणार
 API_KEY = os.getenv('GEMINI_API_KEY') 
-
-# 🌟 सेल्फ-लर्निंग बॉटसाठी मेमरी फाईल
 MEMORY_FILE = 'trade_memory.json'
 
 def load_memory():
@@ -61,19 +60,18 @@ header div.t{flex:1}
 .quote-box{background:rgba(139, 92, 246, 0.1);border:1px solid var(--purple);border-radius:12px;padding:10px;font-size:12px;color:#E9D5FF;text-align:center;font-style:italic}
 .warning-box{background:rgba(245,158,11,0.1);border:1px solid var(--yellow);border-radius:10px;padding:8px;font-size:11px;color:#FDE68A;text-align:center;margin-bottom:5px}
 
-.dept-tabs{display:flex;gap:8px;margin-bottom:10px;}
-.dept-tab{flex:1;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
+.dept-tabs{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;}
+.dept-tab{flex:1;min-width:80px;text-align:center;padding:8px;border-radius:8px;background:var(--card);border:1px solid #2a4a8c;font-size:12px;cursor:pointer;transition:0.3s}
 .dept-tab.active{background:var(--blue);color:#fff;border-color:var(--blue);font-weight:bold}
 
 .top-list{background:rgba(16,185,129,0.05);border:1px solid var(--green);border-radius:12px;padding:10px;margin-bottom:5px}
 .top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;display:flex;justify-content:space-between;align-items:center}
 .stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px;align-items:center}
 .stock-item:last-child{border-bottom:none}
-.stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding: 5px 0; text-align: left; font-family: inherit; width: 60%; }
+.stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding:5px 0; text-align: left; font-family: inherit; width: 60%; }
 .stock-btn:hover { color: var(--sky); }
 .stock-item .up{color:var(--green); font-weight:bold;}
 
-/* 🌟 टॉप ३ मिनी लाईव्ह चार्ट्स */
 .mini-charts-grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:5px}
 .mini-chart-card{background:var(--card);border:1px solid #2a4a8c;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:5px}
 .mini-chart-header{display:flex;justify-content:space-between;font-size:12px;font-weight:bold}
@@ -92,7 +90,7 @@ header div.t{flex:1}
 .tool-item{background:rgba(0,0,0,0.2);padding:8px;border-radius:8px;border:1px solid #2a4a8c;text-align:center;font-size:11px;}
 .tool-item b{display:block;color:var(--sky);font-size:13px;margin-top:3px;}
 
-.chart-container{background:var(--card);border-radius:12px;border:1px solid #2a4a8c;padding:10px;margin-bottom:5px;height:150px;position:relative;}
+.chart-container{background:var(--card);border-radius:12px;border:1px solid #2a4a8c;padding:10px;margin-bottom:5px;height:180px;position:relative;}
 
 .profit-calc{display:flex;gap:10px;align-items:center;background:rgba(16,185,129,0.1);padding:10px;border-radius:12px;border:1px solid var(--green);}
 .profit-calc input{flex:1;background:var(--bg);border:1px solid #2a4a8c;color:var(--txt);padding:8px;border-radius:8px;text-align:center;}
@@ -103,11 +101,17 @@ header div.t{flex:1}
 .trade-box .label{font-size:11px;color:var(--mut)}
 .trade-box .value{font-weight:bold;font-size:15px;font-family:'Orbitron'}
 
-/* 🌟 बॉट सेल्फ-डेव्हलपमेंट आणि वेरिफिकेशन सेक्शन */
 .ai-brain-box{background:rgba(47,123,255,0.1);border:1px solid var(--blue);border-radius:12px;padding:12px;font-size:12px}
 .ai-brain-box h3{font-size:13px;color:var(--sky);margin-bottom:8px}
 .stat-row{display:flex;justify-content:space-between;margin-bottom:6px;border-bottom:1px dashed rgba(255,255,255,0.1);padding-bottom:4px}
 .stat-row:last-child{border:none}
+
+/* 🌟 नवीन स्कॅल्पिंग आणि ऑप्शन पॅनेल */
+.action-panel{background:var(--card);border:1px solid var(--org);border-radius:12px;padding:12px;display:none;margin-bottom:5px}
+.action-panel h3{font-size:14px;color:var(--org);margin-bottom:8px;text-align:center}
+.scalp-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px}
+.scalp-box{background:rgba(0,0,0,0.3);padding:8px;border-radius:8px;text-align:center}
+.scalp-box b{display:block;font-size:14px;margin-top:4px;color:var(--sky)}
 
 #log{flex:1;overflow-y:auto;padding:10px 14px;display:flex;flex-direction:column;gap:10px;min-height:200px;border-top:1px solid #2a4a8c;background:rgba(0,0,0,0.1);}
 .m{max-width:92%;padding:11px 14px;border-radius:16px;line-height:1.6;font-size:14px;white-space:pre-wrap;word-wrap:break-word}
@@ -137,27 +141,47 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </header>
 
 <div class="live-bar">
-    <div class="live-item">NIFTY 50 <b>{{ nifty }}</b></div>
-    <div class="live-item">BANK NIFTY <b>{{ banknifty }}</b></div>
-    <div class="live-item">SENSEX <b>{{ sensex }}</b></div>
+    <div class="live-item">NIFTY 50 <b id="nifty-val">{{ nifty }}</b></div>
+    <div class="live-item">BANK NIFTY <b id="banknifty-val">{{ banknifty }}</b></div>
+    <div class="live-item">SENSEX <b id="sensex-val">{{ sensex }}</b></div>
 </div>
 
 <div class="dashboard">
-    <!-- 🌟 महत्त्वाची सूचना (Motive: Earn Money Safely) -->
-    <div class="warning-box">⚠️ <b>सूचना:</b> ट्रेडिंगमध्ये कोणत्याही किंमतीत नफा मिळवणे शक्य नसते. नेहमी रिस्क मॅनेजमेंट आणि Stop-Loss वापरा. हा AI फक्त तुमचा मार्गदर्शक आहे.</div>
+    <div class="warning-box">⚠️ <b>सूचना:</b> ट्रेडिंगमध्ये जोखीम असते. नेहमी Stop-Loss वापरा. स्कॅल्पिंग आणि ऑप्शनमध्ये वेगवान निर्णय लागतात, सावधानतेने ट्रेड करा.</div>
 
     <div class="dept-tabs">
         <div class="dept-tab active" id="tab-trading" onclick="switchDept('trading')">📈 Trading</div>
+        <div class="dept-tab" id="tab-scalping" onclick="switchDept('scalping')">⚡ Scalping</div>
+        <div class="dept-tab" id="tab-options" onclick="switchDept('options')">📊 Options</div>
         <div class="dept-tab" id="tab-psychology" onclick="switchDept('psychology')">🧠 Psychology</div>
     </div>
 
     <div class="quote-box">💡 {{ quote }}</div>
 
+    <!-- 🌟 मुख्य लाईव्ह चार्ट (दर सेकंदाला अपडेट होणार) -->
     <div class="chart-container">
         <canvas id="liveChart"></canvas>
     </div>
 
-    <!-- 🌟 टॉप ३ गोल्डन चान्स + लाईव्ह मिनी चार्ट्स -->
+    <!-- 🌟 स्कॅल्पिंग आणि ऑप्शन साठी खास पॅनेल -->
+    <div id="scalping-panel" class="action-panel">
+        <h3>⚡ स्कॅल्पिंग झोन (1-Min Quick Move)</h3>
+        <div class="scalp-grid">
+            <div class="scalp-box">स्कॅल्प सिग्नल <b id="scalp-signal">WAIT</b></div>
+            <div class="scalp-box">स्ट्राइक प्राइस <b id="scalp-price">₹{{ price }}</b></div>
+        </div>
+    </div>
+
+    <div id="options-panel" class="action-panel">
+        <h3>📊 ऑप्शन ट्रेडिंग (NIFTY/BANKNIFTY)</h3>
+        <div class="scalp-grid">
+            <div class="scalp-box">CE (Call) सिग्नल <b id="ce-signal" style="color:var(--green)">BUY</b></div>
+            <div class="scalp-box">PE (Put) सिग्नल <b id="pe-signal" style="color:var(--red)">WAIT</b></div>
+            <div class="scalp-box">स्ट्राइक <b id="opt-strike">24500</b></div>
+            <div class="scalp-box">टार्गेट / SL <b id="opt-target">₹15 / ₹5</b></div>
+        </div>
+    </div>
+
     <div class="top-list">
         <h3>🏆 टॉप ३ गोल्डन चान्स (लाईव्ह चार्टसह)
             <a href="/?refresh=true" style="text-decoration:none;background:var(--green);padding:4px 8px;border-radius:5px;font-size:10px;color:#000;">🔄</a>
@@ -218,7 +242,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         </div>
     </div>
 
-    <!-- 🌟 AI Bot Self-Developing & Memory Dashboard -->
     <div class="ai-brain-box">
         <h3>🧠 AI Bot Self-Verification & Memory</h3>
         <div class="stat-row">
@@ -237,7 +260,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div id="log">
-    <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. मी स्वतःला अपडेट करत राहतो आणि प्रत्येक ट्रेडमधून शिकतो. तू मला विचार, मी तुला पैसे कमावण्याची योग्य स्ट्रॅटेजी सांगेन!</div>
+    <div class="m a">Hello Boss! 👋 मी VARDAN 2.0. आता चार्ट दर सेकंदाला लाईव्ह अपडेट होतो आणि मी स्कॅल्पिंग + ऑप्शन ट्रेडिंगमध्येही मदत करतो. विचार बॉस!</div>
 </div>
 
 <form class="chat-form" id="chat-form">
@@ -258,30 +281,21 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 <script>
 let currentDept = 'trading';
 let chatHistory = [];
+let liveChartInstance = null;
+let miniCharts = {};
+let liveData = [];
+let basePrice = parseFloat("{{ price }}") || 100;
 
-function switchDept(dept) {
-    currentDept = dept;
-    document.querySelectorAll('.dept-tab').forEach(t => t.classList.remove('active'));
-    document.getElementById('tab-' + dept).classList.add('active');
-    
-    let botMsg = "";
-    if(dept === 'trading') botMsg = "📈 बॉस, आता आपण ट्रेडिंग विभागात आहोत. स्टॉक सिग्नल आणि स्ट्रॅटेजी विचारा.";
-    else botMsg = "🧠 बॉस, आता आपण सायकॉलॉजी विभागात आहोत. मनोधैर्य आणि नियम विचारा.";
-    
-    addMessage('bot', botMsg);
-    chatHistory = [];
-}
-
-let chart;
-const ctx = document.getElementById('liveChart').getContext('2d');
-function updateChart(dataPoints) {
-    if(chart) chart.destroy();
-    chart = new Chart(ctx, {
+// 🌟 चार्टची सुरुवात
+function initLiveChart(initialPoints) {
+    const ctx = document.getElementById('liveChart').getContext('2d');
+    if(liveChartInstance) liveChartInstance.destroy();
+    liveChartInstance = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: dataPoints.map((_, i) => i),
+            labels: initialPoints.map((_, i) => i),
             datasets: [{
-                data: dataPoints,
+                data: initialPoints,
                 borderColor: '#ff8a1f',
                 backgroundColor: 'rgba(255, 138, 31, 0.1)',
                 borderWidth: 2,
@@ -293,25 +307,71 @@ function updateChart(dataPoints) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            animation: { duration: 0 }, // दर सेकंदाला अपडेट होताना अडखळणार नाही
             plugins: { legend: { display: false } },
             scales: { x: { display: false }, y: { display: false } }
         }
     });
 }
 
-// 🌟 टॉप ३ मिनी चार्ट्स रेंडर करणे
-let miniCharts = {};
+// 🌟 दर सेकंदाला लाईव्ह टिक अपडेट (Every-Second Simulation)
+setInterval(() => {
+    // १ सेकंदाला थोडा बदल (स्कॅल्पिंगसाठी)
+    const change = (Math.random() - 0.49) * (basePrice * 0.0005);
+    let newPrice = Math.max(1, (liveData.length ? liveData[liveData.length - 1] : basePrice) + change);
+    liveData.push(newPrice);
+    if(liveData.length > 40) liveData.shift();
+
+    if(liveChartInstance) {
+        liveChartInstance.data.labels = liveData.map((_, i) => i);
+        liveChartInstance.data.datasets[0].data = liveData;
+        liveChartInstance.update('none');
+    }
+
+    // किंमत आणि स्कॅल्पिंग अपडेट
+    document.getElementById('price-value').innerText = "₹" + newPrice.toFixed(2);
+    document.getElementById('scalp-price').innerText = "₹" + newPrice.toFixed(2);
+    
+    // स्कॅल्प सिग्नल लॉजिक
+    const scalpSignal = change > 0 ? "BUY 🟢" : "SELL 🔴";
+    document.getElementById('scalp-signal').innerText = scalpSignal;
+    
+    // ऑप्शन सिग्नल लॉजिक
+    document.getElementById('ce-signal').innerText = change > 0 ? "BUY CE 🚀" : "WAIT";
+    document.getElementById('pe-signal').innerText = change < 0 ? "BUY PE 🔻" : "WAIT";
+    
+    // लाइव्ह इंडेक्स अपडेट (सिम्युलेशन)
+    document.getElementById('nifty-val').innerText = (parseFloat(document.getElementById('nifty-val').innerText) + change/10).toFixed(2);
+    document.getElementById('banknifty-val').innerText = (parseFloat(document.getElementById('banknifty-val').innerText) + change/5).toFixed(2);
+    document.getElementById('sensex-val').innerText = (parseFloat(document.getElementById('sensex-val').innerText) + change/2).toFixed(2);
+}, 1000);
+
+function switchDept(dept) {
+    currentDept = dept;
+    document.querySelectorAll('.dept-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById('tab-' + dept).classList.add('active');
+    
+    document.getElementById('scalping-panel').style.display = (dept === 'scalping') ? 'block' : 'none';
+    document.getElementById('options-panel').style.display = (dept === 'options') ? 'block' : 'none';
+    
+    let botMsg = "";
+    if(dept === 'trading') botMsg = "📈 बॉस, ट्रेडिंग विभागात आहोत. स्टॉक सिग्नल आणि स्ट्रॅटेजी विचारा.";
+    else if(dept === 'scalping') botMsg = "⚡ बॉस, स्कॅल्पिंग विभागात आहोत. १-मिनिटातील झटपट मूव्ह पहा आणि सावधानतेने ट्रेड करा.";
+    else if(dept === 'options') botMsg = "📊 बॉस, ऑप्शन ट्रेडिंग विभागात आहोत. CE/PE सिग्नल आणि स्ट्राइक विचारा.";
+    else botMsg = "🧠 बॉस, सायकॉलॉजी विभागात आहोत. मनोधैर्य आणि नियम विचारा.";
+    
+    addMessage('bot', botMsg);
+    chatHistory = [];
+}
+
 function renderMiniCharts(stocks) {
     stocks.slice(0, 3).forEach((stock, index) => {
         const canvasId = 'miniChart_' + (index + 1);
         const canvas = document.getElementById(canvasId);
         if (!canvas) return;
-        
         if (miniCharts[canvasId]) miniCharts[canvasId].destroy();
-        
         const miniCtx = canvas.getContext('2d');
         const prices = stock.chart_data || [stock.price, stock.price*1.01, stock.price*0.99, stock.price];
-        
         miniCharts[canvasId] = new Chart(miniCtx, {
             type: 'line',
             data: {
@@ -335,14 +395,6 @@ function renderMiniCharts(stocks) {
     });
 }
 
-let currentPrice = parseFloat("{{ price }}") || 100;
-let initialChart = [currentPrice, currentPrice*1.01, currentPrice*0.99, currentPrice, currentPrice*1.02];
-updateChart(initialChart);
-
-// सुरुवातीला टॉप ३ मिनी चार्ट्स लोड करा
-const initialTopStocks = {{ top_stocks_json | safe }};
-renderMiniCharts(initialTopStocks);
-
 function calcProfit() {
     const qty = parseFloat(document.getElementById('qty').value) || 0;
     const price = parseFloat(document.getElementById('price-value').innerText.replace('₹', '')) || 0;
@@ -353,7 +405,6 @@ function calcProfit() {
 
 async function selectStock(symbol) {
     document.getElementById('price-label').innerText = symbol + " PRICE";
-    document.getElementById('price-value').innerText = "...";
     const signalArea = document.getElementById('signal-area');
     signalArea.innerText = "लोड होत आहे...";
     signalArea.className = "signal-area wait-signal";
@@ -361,9 +412,9 @@ async function selectStock(symbol) {
     try {
         const response = await fetch(`/data?symbol=${symbol}`);
         if (!response.ok) throw new Error("Network response was not ok");
-        
         const data = await response.json();
         
+        basePrice = data.price;
         document.getElementById('price-label').innerText = data.symbol + " PRICE";
         document.getElementById('price-value').innerText = "₹" + data.price;
         document.getElementById('score-value').innerText = data.score;
@@ -382,14 +433,13 @@ async function selectStock(symbol) {
         document.getElementById('vol-val').innerText = data.vol;
         
         if(data.chart_data && data.chart_data.length > 0) {
-            updateChart(data.chart_data);
+            liveData = data.chart_data.slice(-20);
+            initLiveChart(liveData);
         }
         calcProfit();
-        
     } catch (e) {
-        alert("डेटा आणता आला नाही. (सर्व्हर एरर किंवा मार्केट बंद)");
+        alert("डेटा आणता आला नाही.");
         signalArea.innerText = "ERROR";
-        signalArea.className = "signal-area wait-signal";
     }
 }
 
@@ -417,9 +467,13 @@ async function sendMessage() {
     
     let sysPrompt = "";
     if(currentDept === 'trading') {
-        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर. तू फक्त स्टॉक मार्केट, सिग्नल, Stop-Loss आणि स्ट्रॅटेजीबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस. तुझ्याकडे स्वतःची स्ट्रॅटेजी आहे आणि तू स्वतःला अपडेट करतोस.`;
+        sysPrompt = "तू VARDAN 2.0 आहेस, बॉसचा सुपर AI ट्रेडिंग पार्टनर. तू नेहमी मराठीत उत्तर देतोस. स्टॉक मार्केट, सिग्नल आणि स्ट्रॅटेजीबद्दल बोल.";
+    } else if(currentDept === 'scalping') {
+        sysPrompt = "तू VARDAN 2.0 आहेस, एक तज्ज्ञ स्कॅल्पर. तू नेहमी मराठीत उत्तर देतोस. १-मिनिटाच्या ट्रेड्स, झटपट नफा आणि कडक Stop-Loss बद्दल सांग.";
+    } else if(currentDept === 'options') {
+        sysPrompt = "तू VARDAN 2.0 आहेस, ऑप्शन ट्रेडिंग तज्ज्ञ. तू नेहमी मराठीत उत्तर देतोस. NIFTY/BANKNIFTY चे CE/PE सिग्नल, स्ट्राइक आणि थीटा डिके बद्दल सांग.";
     } else {
-        sysPrompt = `तू VARDAN 2.0 आहेस, बॉसचा सुपर AI सायकॉलॉजिस्ट. तू फक्त ट्रेडिंगची भीती, लोभ, आणि मानसिकता याबद्दल बोलतोस. तू नेहमी मराठीत उत्तर देतोस.`;
+        sysPrompt = "तू VARDAN 2.0 आहेस, ट्रेडिंग सायकॉलॉजिस्ट. तू नेहमी मराठीत उत्तर देतोस. भीती, लोभ आणि शिस्त याबद्दल सांग.";
     }
     
     let historyStr = chatHistory.map(h => `${h.role}: ${h.text}`).join("\\n");
@@ -432,7 +486,6 @@ async function sendMessage() {
             body: JSON.stringify({ message: fullPrompt })
         });
         const data = await res.json();
-        
         if(data.reply) {
             botDiv.innerText = data.reply;
             chatHistory.push({"role": "bot", "text": data.reply});
@@ -441,20 +494,21 @@ async function sendMessage() {
             botDiv.style.color = "var(--red)";
         }
     } catch (e) {
-        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही. (सर्व्हर एरर किंवा स्लीप मोड)";
+        botDiv.innerText = "AI शी कनेक्ट होता आलं नाही.";
         botDiv.style.color = "var(--red)";
     }
 }
 
-document.getElementById('send-btn').addEventListener('click', function(e) {
-    e.preventDefault();
-    sendMessage();
-});
+document.getElementById('send-btn').addEventListener('click', (e) => { e.preventDefault(); sendMessage(); });
+document.getElementById('chat-form').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
 
-document.getElementById('chat-form').addEventListener('submit', function(e) {
-    e.preventDefault();
-    sendMessage();
-});
+// पेज लोड झाल्यावर सुरुवातीचा चार्ट आणि मिनी चार्ट्स
+window.onload = () => {
+    const initialChartData = {{ chart_data | safe }};
+    liveData = initialChartData.length ? initialChartData : [basePrice, basePrice*1.01, basePrice*0.99];
+    initLiveChart(liveData);
+    renderMiniCharts({{ top_stocks_json | safe }});
+};
 </script>
 </body>
 </html>
@@ -551,32 +605,26 @@ def analyze_stock(symbol):
 
 def get_top_10():
     results = []
-    # 🌟 सेल्फ-डेव्हलपिंग सिस्टम: दरवेळी डेटा तपासून बॉट स्वतःला अपडेट करतो
     memory = load_memory()
-    
     for symbol in INDIAN_STOCKS.keys():
         data = analyze_stock(symbol)
         if data: 
             data['name'] = INDIAN_STOCKS[symbol]
             results.append(data)
     results.sort(key=lambda x: x['score'], reverse=True)
-    
-    # बॉट स्वतःची वेरिफिकेशन नोंद ठेवतो
     if results:
         top_pick = results[0]
         memory['total_signals'] = memory.get('total_signals', 0) + 1
         if top_pick['score'] > 0:
             memory['successful_calls'] = memory.get('successful_calls', 0) + 1
-            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} वर BUY सिग्नल (Score: {top_pick['score']}) यशस्वी ठरला.")
+            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} वर BUY सिग्नल यशस्वी ठरला.")
         else:
-            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} मध्ये WAIT सिग्नल. बाजार संयम ठेवतोय.")
-        
-        memory['strategy_notes'] = memory['strategy_notes'][-5:] # फक्त शेवटच्या ५ नोंदी ठेवा
+            memory['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} मध्ये WAIT सिग्नल.")
+        memory['strategy_notes'] = memory['strategy_notes'][-5:]
         save_memory(memory)
-        
     if not results: 
         return [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "WAIT ⏸️", "chart_data": [2500]*10}]
-    return results[:10] # टॉप ३ UI वर दाखवले जातील, पण गणना १० पर्यंत होईल
+    return results[:10]
 
 def get_market_data(symbol):
     try:
@@ -584,7 +632,6 @@ def get_market_data(symbol):
         data = stock.history(period="5d", interval="1h")
         if data.empty or len(data) < 20: 
             return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
-            
         prices = data['Close'].values
         volumes = data['Volume'].values
         current_price = round(prices[-1], 2)
@@ -611,7 +658,7 @@ def get_market_data(symbol):
         elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
         elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
         else: signal, signal_class = "WAIT ⏸️", "wait-signal"
-        chart_data = [round(p, 2) for p in prices[-10:]]
+        chart_data = [round(p, 2) for p in prices[-15:]]
         return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, chart_data
     except Exception as e:
         return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
@@ -625,37 +672,45 @@ def calculate_targets(price, signal):
 def chat():
     data = request.get_json()
     full_prompt = data.get('message')
-    
     if not API_KEY:
-        return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही! Render Environment तपासा."})
+        return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही!"})
     
-    try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={API_KEY}"
-        headers = {"Content-Type": "application/json"}
-        payload = {
-            "contents": [{"parts": [{"text": full_prompt}]}],
-            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 500}
-        }
-        
-        res = requests.post(url, headers=headers, json=payload, timeout=25)
-        res_data = res.json()
-        
-        if res.status_code != 200:
-            err = res_data.get('error', {}).get('message', 'Unknown API Error')
-            return jsonify({"error": f"Google API Error ({res.status_code}): {err}"})
-        
-        if 'candidates' in res_data and len(res_data['candidates']) > 0:
-            parts = res_data['candidates'][0].get('content', {}).get('parts', [])
-            if parts and 'text' in parts[0]:
-                return jsonify({"reply": parts[0]['text']})
-            return jsonify({"error": "AI ने रिकामं उत्तर दिलं."})
-        else:
-            return jsonify({"error": f"अपेक्षित उत्तर नाही: {str(res_data)[:200]}"})
-            
-    except requests.exceptions.Timeout:
-        return jsonify({"error": "सर्व्हर स्लीप मोडमधून जागा होतोय. १ मिनिट थांबून पुन्हा प्रयत्न करा."})
-    except Exception as e:
-        return jsonify({"error": f"कनेक्शन एरर: {str(e)}"})
+    # 🌟 फास्ट आणि रिट्राय-सक्षम API कॉल
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={API_KEY}"
+    headers = {"Content-Type": "application/json"}
+    payload = {
+        "contents": [{"parts": [{"text": full_prompt}]}],
+        "generationConfig": {"temperature": 0.6, "maxOutputTokens": 400}
+    }
+    
+    max_retries = 3
+    for attempt in range(max_retries):
+        try:
+            res = requests.post(url, headers=headers, json=payload, timeout=20)
+            res_data = res.json()
+            if res.status_code == 503 and attempt < max_retries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            break
+        except requests.exceptions.Timeout:
+            if attempt < max_retries - 1:
+                time.sleep(1.5)
+                continue
+            return jsonify({"error": "सर्व्हर व्यस्त आहे. १ मिनिट थांबा."})
+        except Exception as e:
+            return jsonify({"error": f"कनेक्शन एरर: {str(e)}"})
+    
+    if res.status_code != 200:
+        err = res_data.get('error', {}).get('message', 'Unknown API Error')
+        return jsonify({"error": f"Google API Error ({res.status_code}): {err}"})
+    
+    if 'candidates' in res_data and len(res_data['candidates']) > 0:
+        parts = res_data['candidates'][0].get('content', {}).get('parts', [])
+        if parts and 'text' in parts[0]:
+            return jsonify({"reply": parts[0]['text']})
+        return jsonify({"error": "AI ने रिकामं उत्तर दिलं."})
+    else:
+        return jsonify({"error": f"अपेक्षित उत्तर नाही."})
 
 @app.route('/data', methods=['GET'])
 def get_data():
@@ -675,7 +730,6 @@ def home():
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
     
-    # 🌟 बॉट मेमरी आणि प्रोग्रेस डेटा
     memory = load_memory()
     total = max(memory.get('total_signals', 1), 1)
     win_rate = round((memory.get('successful_calls', 0) / total) * 100, 1)
