@@ -630,7 +630,7 @@ def chat():
         return jsonify({"error": "API Key सर्व्हरवर सेट केलेली नाही! Render Environment तपासा."})
     
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key={API_KEY}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={API_KEY}"
         headers = {"Content-Type": "application/json"}
         payload = {
             "contents": [{"parts": [{"text": full_prompt}]}],
