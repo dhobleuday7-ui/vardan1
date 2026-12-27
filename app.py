@@ -245,7 +245,7 @@ def home():
         daily_goal=mem.get('daily_goal', "आज शिस्त पाळायची आहे!")
     )
 
-# ==================== 🌟 HTML + UI (दुरुस्त) ====================
+# ==================== 🌟 HTML + UI (सर्व फीचर्स एकत्र) ====================
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="mr">
@@ -348,11 +348,16 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
     <div class="chart-container"><canvas id="liveChart"></canvas></div>
 
+    <!-- 🌟 स्कॅल्पिंग पॅनेल (आता Live Tools सह) -->
     <div id="scalping-panel" class="action-panel">
-        <h3>⚡ स्कॅल्पिंग झोन (1-Min Quick Move)</h3>
+        <h3>⚡ स्कॅल्पिंग झोन (Live Tools)</h3>
         <div class="scalp-grid">
             <div class="scalp-box">स्कॅल्प सिग्नल <b id="scalp-signal">WAIT</b></div>
             <div class="scalp-box">स्ट्राइक प्राइस <b id="scalp-price">₹{{ price }}</b></div>
+            <div class="scalp-box">RSI <b id="scalp-rsi">{{ rsi_val }}</b></div>
+            <div class="scalp-box">SuperTrend <b id="scalp-st">{{ st_val }}</b></div>
+            <div class="scalp-box">MACD <b id="scalp-macd">{{ macd_val }}</b></div>
+            <div class="scalp-box">Volume <b id="scalp-vol">{{ vol_val }}</b></div>
         </div>
     </div>
 
@@ -364,7 +369,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         </div>
     </div>
 
-    <!-- 🌟 चॅट आता डॅशबोर्डच्या आत, वरच्या बाजूला -->
+    <!-- 🌟 चॅट डॅशबोर्डच्या आत -->
     <div class="chat-card">
       <h3>💬 VARDAN AI Mentor</h3>
       <div id="log">
@@ -496,6 +501,11 @@ async function selectStock(symbol) {
         document.getElementById('st-val').innerText = data.st;
         document.getElementById('macd-val').innerText = data.macd;
         document.getElementById('vol-val').innerText = data.vol;
+        // 🌟 स्कॅल्पिंग पॅनेलमध्ये देखील अपडेट करा
+        document.getElementById('scalp-rsi').innerText = data.rsi;
+        document.getElementById('scalp-st').innerText = data.st;
+        document.getElementById('scalp-macd').innerText = data.macd;
+        document.getElementById('scalp-vol').innerText = data.vol;
         if(data.chart_data) { liveData = data.chart_data.slice(-20); initLiveChart(liveData); }
         calcProfit();
     } catch (e) { alert("डेटा आणता आला नाही."); }
@@ -515,10 +525,14 @@ function addMessage(role, text) {
 async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
+    // 🌟 स्कॅल्पिंग शब्द ओळखल्यास स्वतःहून टॅब बदला
+    if(msg.toLowerCase().includes('scalp') || msg.includes('स्कॅल्पिंग')) {
+        switchDept('scalping');
+    }
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
-    botDiv.style.color = ''; // reset color
+    botDiv.style.color = '';
     
     try {
         const res = await fetch('/mentor', {
