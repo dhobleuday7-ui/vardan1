@@ -37,12 +37,12 @@ def save_memory(mem):
     except:
         pass
 
-# ==================== 🌟 बॉट १: VARDAN Mentor (सखोल मार्गदर्शन) ====================
+# ==================== 🌟 बॉट १: VARDAN Mentor ====================
 def build_mentor_prompt(topic):
     return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि सखोल ट्रेडिंग मार्गदर्शक.
 विषय: "{topic}".
 तू खालील सर्व मुद्द्यांवर सविस्तर मार्गदर्शन कर:
-1. या विषयाची (उदा. Gold, RSI, Scalping) संपूर्ण व्याख्या आणि सध्याची मार्केट स्थिती.
+1. या विषयाची संपूर्ण व्याख्या आणि सध्याची मार्केट स्थिती.
 2. सध्या यात ट्रेड करता येईल का? BUY/SELL/WAIT चे निकष काय आहेत?
 3. कोणती टूल्स (RSI, MACD, SuperTrend, Volume, Support/Resistance) वापरून निर्णय घ्यावा.
 4. प्रत्येक सेकंदाला बदलणाऱ्या मार्केटमध्ये कधी थांबायचं आणि कधी पुढे जायचं.
@@ -50,14 +50,12 @@ def build_mentor_prompt(topic):
 6. निष्कर्ष: बॉसने आता नेमकं काय करायचं (स्पष्ट निकष).
 उत्तर मराठीत आणि 400 शब्दांत दे. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस."""
 
-# ==================== 🌟 बॉट २: VARDAN Guardian (व्हेरिफिकेशन आणि रिस्क मॅनेजमेंट) ====================
+# ==================== 🌟 बॉट २: VARDAN Guardian ====================
 def guardian_verify(topic, reply_text, mem):
-    # 🌟 स्वयं-वेरिफिकेशन: उत्तरात Stop-Loss / Risk चा उल्लेख आहे का?
     has_sl = "Stop-Loss" in reply_text or "जोखीम" in reply_text or "रिस्क" in reply_text
     if not has_sl:
         reply_text += "\n\n🛡️ Guardian Verification: नेहमी Stop-Loss वापरा आणि 2% रिस्क रूल पाळा."
     
-    # मेमरीत विषयाची नोंद ठेवा
     mem["mentor_memory"][topic] = {
         "last_reply": reply_text[:500],
         "timestamp": datetime.now().strftime('%H:%M:%S'),
@@ -103,7 +101,7 @@ def mentor():
                 time.sleep(2); continue
     return jsonify({"error": "AI व्यस्त आहे. काही वेळाने प्रयत्न करा."})
 
-# ==================== 🌟 मार्केट डेटा आणि इंडिकेटर्स ====================
+# ==================== 🌟 मार्केट डेटा ====================
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
     "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
@@ -142,7 +140,8 @@ def calculate_volume(volumes):
 def get_market_data(symbol):
     try:
         data = yf.Ticker(symbol).history(period="5d", interval="1h")
-        if data.empty or len(data) < 20: return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+        if data.empty or len(data) < 20:
+            return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
         prices, volumes = data['Close'].values, data['Volume'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
@@ -160,7 +159,8 @@ def get_market_data(symbol):
         elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
         else: signal, signal_class = "WAIT ⏸️", "wait-signal"
         return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, [round(p, 2) for p in prices[-15:]]
-    except: return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+    except:
+        return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
 
 def calculate_targets(price, signal):
     if "BUY" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
@@ -187,7 +187,7 @@ def get_top_10():
         save_memory(mem)
     return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "WAIT ⏸️", "chart_data": [2500]*10}]
 
-# ==================== 🌟 चॅट रूट (फास्ट रिप्लाय) ====================
+# ==================== 🌟 चॅट रूट ====================
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
@@ -245,7 +245,7 @@ def home():
         daily_goal=mem.get('daily_goal', "आज शिस्त पाळायची आहे!")
     )
 
-# ==================== 🌟 संपूर्ण HTML + UI (सर्व फीचर्स एकत्र) ====================
+# ==================== 🌟 HTML + UI (दुरुस्त) ====================
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="mr">
@@ -279,10 +279,6 @@ header div.t{flex:1}
 .top-list h3{margin:0 0 8px 0;font-size:13px;color:var(--green);text-align:center;}
 .stock-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.05);font-size:13px;align-items:center}
 .stock-btn { background: transparent; border: none; color: var(--txt); font-weight: bold; font-size: 13px; cursor: pointer; padding:5px 0; text-align: left; font-family: inherit; width: 60%; }
-.mini-charts-grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:5px}
-.mini-chart-card{background:var(--card);border:1px solid #2a4a8c;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:5px}
-.mini-chart-header{display:flex;justify-content:space-between;font-size:12px;font-weight:bold}
-.mini-chart-container{height:80px;position:relative;width:100%}
 .data-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .data-box{background:var(--card);padding:12px;border-radius:12px;border:1px solid #2a4a8c;text-align:center}
 .data-box .label{color:var(--mut);font-size:11px;display:block;margin-bottom:5px}
@@ -315,10 +311,12 @@ header div.t{flex:1}
 form.chat-form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg2);border-top:1px solid #2a4a8c;align-items:flex-end;z-index:5}
 textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:14px;padding:11px 14px;font-size:16px;font-family:inherit;resize:none;max-height:120px;min-height:44px}
 .go{background:var(--org);color:#1a0d00;border:0;border-radius:50%;width:48px;height:48px;font-size:20px;flex:none;cursor:pointer;}
-#log{max-height:200px;overflow-y:auto;border-top:1px solid #2a4a8c;padding:10px 14px;display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,0.1)}
-.m{max-width:92%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.5}
+#log{max-height:200px;overflow-y:auto;border-top:1px solid #2a4a8c;padding:10px;display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,0.1)}
+.m{max-width:92%;padding:10px 12px;border-radius:14px;font-size:13px;line-height:1.5;white-space:pre-wrap}
 .u{align-self:flex-end;background:var(--blue)}
 .a{align-self:flex-start;background:var(--card);border-left:3px solid var(--org)}
+.chat-card{background:var(--card);border:1px solid var(--org);border-radius:12px;padding:12px;margin-top:10px}
+.chat-card h3{font-size:14px;color:var(--org);margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -337,10 +335,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 <div class="dashboard">
     <div class="warning-box">⚠️ <b>सूचना:</b> ट्रेडिंगमध्ये जोखीम असते. नेहमी Stop-Loss वापरा.</div>
 
-    <!-- 🌟 रोजचं ध्येय (Daily Goal) -->
-    <div class="goal-box">
-        🎯 <b>आजचं ध्येय:</b> {{ daily_goal }}
-    </div>
+    <div class="goal-box">🎯 <b>आजचं ध्येय:</b> {{ daily_goal }}</div>
 
     <div class="dept-tabs">
         <div class="dept-tab active" id="tab-trading" onclick="switchDept('trading')">📈 Trading</div>
@@ -369,7 +364,14 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         </div>
     </div>
 
-    <!-- 🌟 Mentor Bot सखोल मार्गदर्शन बॉक्स -->
+    <!-- 🌟 चॅट आता डॅशबोर्डच्या आत, वरच्या बाजूला -->
+    <div class="chat-card">
+      <h3>💬 VARDAN AI Mentor</h3>
+      <div id="log">
+        <div class="m a">Hello Boss! 👋 मी तुमचा AI Mentor. खाली विषय टाका (उदा. Gold, RSI) आणि मी संपूर्ण मार्गदर्शन देतो.</div>
+      </div>
+    </div>
+
     <div class="mentor-box" id="mentor-box">
         🧠 <b>Mentor Bot:</b> तुमच्या विषयावर सखोल मार्गदर्शन येथे दिसेल. खाली विषय टाका (उदा. Gold, RSI).
     </div>
@@ -408,7 +410,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         <div class="trade-box" style="border-color:var(--red)"><div class="label">🛑 STOP LOSS</div><div class="value" id="stop-value">₹{{ stop_loss }}</div></div>
     </div>
 
-    <!-- 🌟 Guardian Bot व्हेरिफिकेशन लॉग -->
     <div class="ai-brain-box">
         <h3>🛡️ Guardian Bot Verification & Memory</h3>
         <div class="stat-row"><span>Win Rate:</span><b style="color:var(--green)">{{ win_rate }}%</b></div>
@@ -419,8 +420,6 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 </div>
 
-<div id="log"><div class="m a">Hello Boss! 👋 मी तुमचा Dual AI Mentor + Guardian. विषय टाका किंवा ट्रेडिंगबद्दल विचारा.</div></div>
-
 <form class="chat-form" id="chat-form">
   <textarea id="in" rows="1" placeholder="विषय किंवा प्रश्न (उदा. Gold, RSI)..."></textarea>
   <button type="button" class="go" id="send-btn">➤</button>
@@ -428,9 +427,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <script>
 let currentDept = 'trading';
-let chatHistory = [];
 let liveChartInstance = null;
-let miniCharts = {};
 let liveData = [];
 let basePrice = parseFloat("{{ price }}") || 100;
 
@@ -459,6 +456,13 @@ setInterval(() => {
     document.getElementById('scalp-signal').innerText = change > 0 ? "BUY 🟢" : "SELL 🔴";
     document.getElementById('ce-signal').innerText = change > 0 ? "BUY CE 🚀" : "WAIT";
     document.getElementById('pe-signal').innerText = change < 0 ? "BUY PE 🔻" : "WAIT";
+    // Live indices update
+    const nv = parseFloat(document.getElementById('nifty-val').innerText);
+    if(!isNaN(nv)) document.getElementById('nifty-val').innerText = (nv + change/10).toFixed(2);
+    const bv = parseFloat(document.getElementById('banknifty-val').innerText);
+    if(!isNaN(bv)) document.getElementById('banknifty-val').innerText = (bv + change/5).toFixed(2);
+    const sv = parseFloat(document.getElementById('sensex-val').innerText);
+    if(!isNaN(sv)) document.getElementById('sensex-val').innerText = (sv + change/2).toFixed(2);
 }, 1000);
 
 function switchDept(dept) {
@@ -514,9 +518,9 @@ async function sendMessage() {
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
+    botDiv.style.color = ''; // reset color
     
     try {
-        // 🌟 प्रथम Mentor Bot कडे पाठवा (सखोल मार्गदर्शनासाठी)
         const res = await fetch('/mentor', {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
@@ -528,10 +532,13 @@ async function sendMessage() {
             document.getElementById('mentor-box').innerText = "🧠 Mentor Bot: " + data.reply;
         } else {
             botDiv.innerText = data.error || "उत्तर नाही.";
+            botDiv.style.color = "var(--red)";
         }
     } catch(e) {
-        botDiv.innerText = "कनेक्शन एरर.";
+        botDiv.innerText = "कनेक्शन एरर. पुन्हा प्रयत्न करा.";
+        botDiv.style.color = "var(--red)";
     }
+    log.scrollTop = log.scrollHeight;
 }
 
 document.getElementById('send-btn').addEventListener('click', (e) => { e.preventDefault(); sendMessage(); });
