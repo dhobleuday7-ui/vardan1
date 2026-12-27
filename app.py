@@ -139,8 +139,8 @@ def chat():
     data = request.get_json()
     msg = data.get('message', '')
     if not API_KEY:
-        return jsonify({"error": "API Key नाही"})
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={API_KEY}"
+     url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={API_KEY}"   return jsonify({"error": "API Key नाही"})
+    
     payload = {
         "contents": [{"parts": [{"text": msg}]}],
         "generationConfig": {"temperature": 0.6, "maxOutputTokens": 300}
