@@ -37,71 +37,7 @@ def save_memory(mem):
     except:
         pass
 
-# ==================== 🌟 बॉट १: VARDAN Mentor ====================
-def build_mentor_prompt(topic):
-    return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि सखोल ट्रेडिंग मार्गदर्शक.
-विषय: "{topic}".
-तू खालील सर्व मुद्द्यांवर सविस्तर मार्गदर्शन कर:
-1. या विषयाची संपूर्ण व्याख्या आणि सध्याची मार्केट स्थिती.
-2. सध्या यात ट्रेड करता येईल का? BUY/SELL/WAIT चे निकष काय आहेत?
-3. कोणती टूल्स (RSI, MACD, SuperTrend, Volume, Support/Resistance) वापरून निर्णय घ्यावा.
-4. प्रत्येक सेकंदाला बदलणाऱ्या मार्केटमध्ये कधी थांबायचं आणि कधी पुढे जायचं.
-5. धोके (Risks) आणि 2% रिस्क रूल कसा पाळायचा.
-6. निष्कर्ष: बॉसने आता नेमकं काय करायचं (स्पष्ट निकष).
-उत्तर मराठीत आणि 400 शब्दांत दे. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस."""
-
-# ==================== 🌟 बॉट २: VARDAN Guardian ====================
-def guardian_verify(topic, reply_text, mem):
-    has_sl = "Stop-Loss" in reply_text or "जोखीम" in reply_text or "रिस्क" in reply_text
-    if not has_sl:
-        reply_text += "\n\n🛡️ Guardian Verification: नेहमी Stop-Loss वापरा आणि 2% रिस्क रूल पाळा."
-    
-    mem["mentor_memory"][topic] = {
-        "last_reply": reply_text[:500],
-        "timestamp": datetime.now().strftime('%H:%M:%S'),
-        "verified": has_sl
-    }
-    mem["guardian_log"].append({
-        "topic": topic,
-        "verified": has_sl,
-        "time": datetime.now().strftime('%H:%M')
-    })
-    mem["guardian_log"] = mem["guardian_log"][-10:]
-    save_memory(mem)
-    return reply_text
-
-@app.route('/mentor', methods=['POST'])
-def mentor():
-    topic = request.get_json().get('topic', '').strip()
-    if not topic: return jsonify({"error": "विषय सांगा."})
-    if not API_KEY: return jsonify({"error": "API Key नाही."})
-    
-    mem = load_memory()
-    prompt = build_mentor_prompt(topic)
-    
-    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
-    for model in models:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.4, "maxOutputTokens": 500}}
-        for attempt in range(2):
-            try:
-                res = requests.post(url, json=payload, timeout=15)
-                if res.status_code == 200:
-                    d = res.json()
-                    parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
-                    if parts and 'text' in parts[0]:
-                        raw_reply = parts[0]['text']
-                        final_reply = guardian_verify(topic, raw_reply, mem)
-                        return jsonify({"reply": final_reply, "topic": topic})
-                elif res.status_code == 503:
-                    time.sleep(2); continue
-                else:
-                    break
-            except:
-                time.sleep(2); continue
-    return jsonify({"error": "AI व्यस्त आहे. काही वेळाने प्रयत्न करा."})
-
-# ==================== 🌟 मार्केट डेटा ====================
+# ==================== 🌟 लाईव्ह मार्केट डेटा फंक्शन्स ====================
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
     "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
@@ -167,6 +103,98 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     return price, price
 
+# ==================== 🌟 बॉट १: VARDAN Mentor (लाईव्ह डेटा + निकष) ====================
+def build_mentor_prompt(topic, market_context):
+    return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि निर्णायक ट्रेडिंग मार्गदर्शक.
+बॉसचा विषय: "{topic}".
+सध्याची लाईव्ह मार्केट स्थिती: {market_context}.
+तू खालील नियम काटेकोरपणे पाळ:
+1. दिलेल्या लाईव्ह डेटावर आधारित स्पष्ट निष्कर्ष दे (BUY / SELL / WAIT).
+2. नेमका Entry Price, Target आणि Stop-Loss निश्चित कर.
+3. कोणत्या टूल्समुळे (RSI, MACD, SuperTrend, Volume) हा निर्णय घेतला हे स्पष्ट सांग.
+4. जर डेटा अपुरा असेल किंवा संभ्रम असेल, तर 'WAIT' म्हण आणि कारण सांग.
+5. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस; फक्त निकष दे.
+6. उत्तर मराठीत आणि 300 शब्दांत दे."""
+
+# ==================== 🌟 बॉट २: VARDAN Guardian ====================
+def guardian_verify(topic, reply_text, mem):
+    has_sl = "Stop-Loss" in reply_text or "जोखीम" in reply_text or "रिस्क" in reply_text
+    if not has_sl:
+        reply_text += "\n\n🛡️ Guardian Verification: नेहमी Stop-Loss वापरा आणि 2% रिस्क रूल पाळा."
+    
+    mem["mentor_memory"][topic] = {
+        "last_reply": reply_text[:500],
+        "timestamp": datetime.now().strftime('%H:%M:%S'),
+        "verified": has_sl
+    }
+    mem["guardian_log"].append({
+        "topic": topic,
+        "verified": has_sl,
+        "time": datetime.now().strftime('%H:%M')
+    })
+    mem["guardian_log"] = mem["guardian_log"][-10:]
+    save_memory(mem)
+    return reply_text
+
+@app.route('/mentor', methods=['POST'])
+def mentor():
+    topic = request.get_json().get('topic', '').strip()
+    if not topic: return jsonify({"error": "विषय सांगा."})
+    if not API_KEY: return jsonify({"error": "API Key नाही."})
+    
+    mem = load_memory()
+    
+    # 🌟 विषयावरून स्टॉक ओळखा (Gold -> GOLDBEES.NS, अन्यथा RELIANCE.NS)
+    symbol = 'RELIANCE.NS'
+    if 'gold' in topic.lower() or 'गोल्ड' in topic.lower():
+        symbol = 'GOLDBEES.NS'
+    elif 'tcs' in topic.lower(): symbol = 'TCS.NS'
+    elif 'hdfc' in topic.lower(): symbol = 'HDFCBANK.NS'
+    elif 'sbi' in topic.lower(): symbol = 'SBIN.NS'
+    
+    # 🌟 लाईव्ह मार्केट डेटा तयार करा
+    price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
+    target, stop_loss = calculate_targets(price, signal)
+    
+    market_context = f"""
+    Symbol: {symbol}
+    Live Price: ₹{price}
+    AI Score: {score}
+    Signal: {signal}
+    RSI: {rsi}
+    SuperTrend: {st}
+    MACD: {macd}
+    Volume: {vol}
+    Target: ₹{target}
+    Stop-Loss: ₹{stop_loss}
+    Last 5 candles: {chart_data[-5:]}
+    """
+    
+    prompt = build_mentor_prompt(topic, market_context)
+    
+    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
+    for model in models:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
+        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 400}}
+        for attempt in range(2):
+            try:
+                res = requests.post(url, json=payload, timeout=15)
+                if res.status_code == 200:
+                    d = res.json()
+                    parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+                    if parts and 'text' in parts[0]:
+                        raw_reply = parts[0]['text']
+                        final_reply = guardian_verify(topic, raw_reply, mem)
+                        return jsonify({"reply": final_reply, "topic": topic})
+                elif res.status_code == 503:
+                    time.sleep(2); continue
+                else:
+                    break
+            except:
+                time.sleep(2); continue
+    return jsonify({"error": "AI व्यस्त आहे. काही वेळाने प्रयत्न करा."})
+
+# ==================== 🌟 टॉप ३ गोल्डन चान्स ====================
 def get_top_10():
     results = []
     mem = load_memory()
@@ -348,7 +376,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
     <div class="chart-container"><canvas id="liveChart"></canvas></div>
 
-    <!-- 🌟 स्कॅल्पिंग पॅनेल (आता Live Tools सह) -->
+    <!-- 🌟 स्कॅल्पिंग पॅनेल -->
     <div id="scalping-panel" class="action-panel">
         <h3>⚡ स्कॅल्पिंग झोन (Live Tools)</h3>
         <div class="scalp-grid">
@@ -461,7 +489,6 @@ setInterval(() => {
     document.getElementById('scalp-signal').innerText = change > 0 ? "BUY 🟢" : "SELL 🔴";
     document.getElementById('ce-signal').innerText = change > 0 ? "BUY CE 🚀" : "WAIT";
     document.getElementById('pe-signal').innerText = change < 0 ? "BUY PE 🔻" : "WAIT";
-    // Live indices update
     const nv = parseFloat(document.getElementById('nifty-val').innerText);
     if(!isNaN(nv)) document.getElementById('nifty-val').innerText = (nv + change/10).toFixed(2);
     const bv = parseFloat(document.getElementById('banknifty-val').innerText);
@@ -501,7 +528,6 @@ async function selectStock(symbol) {
         document.getElementById('st-val').innerText = data.st;
         document.getElementById('macd-val').innerText = data.macd;
         document.getElementById('vol-val').innerText = data.vol;
-        // 🌟 स्कॅल्पिंग पॅनेलमध्ये देखील अपडेट करा
         document.getElementById('scalp-rsi').innerText = data.rsi;
         document.getElementById('scalp-st').innerText = data.st;
         document.getElementById('scalp-macd').innerText = data.macd;
@@ -525,7 +551,6 @@ function addMessage(role, text) {
 async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
-    // 🌟 स्कॅल्पिंग शब्द ओळखल्यास स्वतःहून टॅब बदला
     if(msg.toLowerCase().includes('scalp') || msg.includes('स्कॅल्पिंग')) {
         switchDept('scalping');
     }
