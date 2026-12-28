@@ -5,46 +5,54 @@ import random, json, requests, os, time
 from datetime import datetime
 
 app = Flask(__name__)
-
-# 🌟 Environment Variable मधून Key
 API_KEY = os.getenv('GEMINI_API_KEY')
 MEMORY_FILE = 'trade_memory.json'
 
-# ==================== 🌟 मेमरी आणि सेल्फ-लर्निंग सिस्टम ====================
+# ==================== 🌟 Knowledge Base (Top 100 Books) ====================
+MENTOR_KNOWLEDGE = """
+ट्रेडिंगचे सुवर्ण नियम (Top 100 Books वर आधारित):
+- Trading in the Zone (Mark Douglas): भावनांवर नियंत्रण ठेवा.
+- Jesse Livermore: नफा वाढू द्या, तोटा लवकर कापा.
+- Van K. Tharp: प्रत्येक ट्रेडमध्ये 1-2% पेक्षा जास्त रिस्क नको.
+- Trend is your friend: मार्केटच्या ट्रेंडसोबतच ट्रेड करा.
+- Risk/Reward किमान 1:2 असावा.
+- Stop-Loss शिवाय ट्रेड कधीही करू नका.
+- Revenge Trading टाळा.
+- स्कॅल्पिंग: 1-5 मिनिटांच्या चार्टवर RSI + Volume वापरा.
+- ऑप्शन ट्रेडिंग: Theta Decay लक्षात घ्या, ITM/ATM स्ट्राइक निवडा.
+- Trading Journal ठेवा.
+"""
+
+# ==================== 🌟 Memory ====================
 def load_memory():
     if os.path.exists(MEMORY_FILE):
         try:
-            with open(MEMORY_FILE, 'r') as f:
-                return json.load(f)
-        except:
-            pass
+            with open(MEMORY_FILE, 'r') as f: return json.load(f)
+        except: pass
     return {
-        "total_signals": 0,
-        "successful_calls": 0,
-        "strategy_notes": [],
-        "mentor_memory": {},
-        "guardian_log": [],
+        "total_signals": 0, "successful_calls": 0, "strategy_notes": [],
+        "mentor_memory": {}, "guardian_log": [],
         "daily_goal": "आज शिस्त पाळायची आहे. 2% पेक्षा जास्त रिस्क नाही!",
-        "goal_streak": 0,
-        "win_count": 0,
-        "loss_count": 0
+        "daily_learning": [], "win_count": 0, "loss_count": 0
     }
 
 def save_memory(mem):
     try:
-        with open(MEMORY_FILE, 'w') as f:
-            json.dump(mem, f, indent=4)
-    except:
-        pass
+        with open(MEMORY_FILE, 'w') as f: json.dump(mem, f, indent=4)
+    except: pass
 
-# ==================== 🌟 लाईव्ह मार्केट डेटा फंक्शन्स ====================
+# ==================== 🌟 Market Data ====================
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
     "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
     "GOLDBEES.NS": "Gold ETF"
 }
 
-TRADING_QUOTES = ["नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.", "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.", "नियम ३: भावनांना बळी पडू नका."]
+TRADING_QUOTES = [
+    "नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.",
+    "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.",
+    "नियम ३: भावनांना बळी पडू नका."
+]
 
 def get_index_data(symbol):
     try:
@@ -88,7 +96,11 @@ def get_market_data(symbol):
         st = calculate_supertrend(prices)
         macd = calculate_macd(prices)
         vol = calculate_volume(volumes)
-        score = (1 if momentum > 0 else -1) + (1 if rsi < 30 else (-1 if rsi > 70 else 0)) + (1 if "BUY" in st else (-1 if "SELL" in st else 0)) + (1 if "Bullish" in macd else -1) + (1 if "High" in vol else 0)
+        score = ((1 if momentum > 0 else -1) +
+                 (1 if rsi < 30 else (-1 if rsi > 70 else 0)) +
+                 (1 if "BUY" in st else (-1 if "SELL" in st else 0)) +
+                 (1 if "Bullish" in macd else -1) +
+                 (1 if "High" in vol else 0))
         if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
         elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
         elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
@@ -103,56 +115,56 @@ def calculate_targets(price, signal):
     elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     return price, price
 
-# ==================== 🌟 बॉट १: VARDAN Mentor (लाईव्ह डेटा + निकष) ====================
-def build_mentor_prompt(topic, market_context):
-    return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि निर्णायक ट्रेडिंग मार्गदर्शक.
-बॉसचा विषय: "{topic}".
-सध्याची लाईव्ह मार्केट स्थिती: {market_context}.
-तू खालील नियम काटेकोरपणे पाळ:
-1. दिलेल्या लाईव्ह डेटावर आधारित स्पष्ट निष्कर्ष दे (BUY / SELL / WAIT).
-2. नेमका Entry Price, Target आणि Stop-Loss निश्चित कर.
-3. कोणत्या टूल्समुळे (RSI, MACD, SuperTrend, Volume) हा निर्णय घेतला हे स्पष्ट सांग.
-4. जर डेटा अपुरा असेल किंवा संभ्रम असेल, तर 'WAIT' म्हण आणि कारण सांग.
-5. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस; फक्त निकष दे.
-6. उत्तर मराठीत आणि 300 शब्दांत दे."""
+# ==================== 🌟 Mentor Bot (Decision Support) ====================
+def build_mentor_prompt(topic, market_context, capital):
+    return f"""तू VARDAN Mentor आहेस, अनुभवी आणि निर्णायक ट्रेडिंग विश्लेषक.
+{MENTOR_KNOWLEDGE}
 
-# ==================== 🌟 बॉट २: VARDAN Guardian ====================
+बॉसचा विषय: "{topic}".
+बॉसचे भांडवल: ₹{capital}.
+सध्याची लाईव्ह मार्केट स्थिती: {market_context}.
+
+तू खालील नियम काटेकोरपणे पाळ:
+1. दिलेल्या लाईव्ह डेटावर आधारित **तटस्थ विश्लेषण** दे.
+2. **सध्याचा ट्रेंड** (तेजी/मंदी/अनिश्चित) आणि **RSI, MACD, SuperTrend, Volume** यांचा अर्थ सांग.
+3. **संभाव्य सपोर्ट/रेझिस्टन्स लेव्हल** आणि **जोखीम-मोबदला प्रमाण (Risk/Reward)** सांग.
+4. ₹{capital} भांडवलानुसार **२% जोखीमीसाठी कमाल पोझिशन साइज** मोजून सांग.
+5. कधीही 'BUY/SELL' असा थेट आदेश देऊ नकोस; फक्त **निकष आणि पर्याय** सांग.
+6. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस.
+7. शेवटी स्पष्ट सूचना जोड: "हा गुंतवणूक सल्ला नाही; निर्णय आणि जबाबदारी तुमची."
+8. उत्तर मराठीत आणि 300 शब्दांत दे."""
+
 def guardian_verify(topic, reply_text, mem):
     has_sl = "Stop-Loss" in reply_text or "जोखीम" in reply_text or "रिस्क" in reply_text
     if not has_sl:
         reply_text += "\n\n🛡️ Guardian Verification: नेहमी Stop-Loss वापरा आणि 2% रिस्क रूल पाळा."
-    
     mem["mentor_memory"][topic] = {
         "last_reply": reply_text[:500],
         "timestamp": datetime.now().strftime('%H:%M:%S'),
         "verified": has_sl
     }
-    mem["guardian_log"].append({
-        "topic": topic,
-        "verified": has_sl,
-        "time": datetime.now().strftime('%H:%M')
-    })
+    mem["guardian_log"].append({"topic": topic, "verified": has_sl, "time": datetime.now().strftime('%H:%M')})
     mem["guardian_log"] = mem["guardian_log"][-10:]
     save_memory(mem)
     return reply_text
 
 @app.route('/mentor', methods=['POST'])
 def mentor():
-    topic = request.get_json().get('topic', '').strip()
+    data = request.get_json()
+    topic = data.get('topic', '').strip()
+    capital = data.get('capital', 10000)
     if not topic: return jsonify({"error": "विषय सांगा."})
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
     mem = load_memory()
-    
-    # 🌟 विषयावरून स्टॉक ओळखा (Gold -> GOLDBEES.NS, अन्यथा RELIANCE.NS)
     symbol = 'RELIANCE.NS'
-    if 'gold' in topic.lower() or 'गोल्ड' in topic.lower():
-        symbol = 'GOLDBEES.NS'
+    if 'gold' in topic.lower() or 'गोल्ड' in topic.lower(): symbol = 'GOLDBEES.NS'
     elif 'tcs' in topic.lower(): symbol = 'TCS.NS'
     elif 'hdfc' in topic.lower(): symbol = 'HDFCBANK.NS'
     elif 'sbi' in topic.lower(): symbol = 'SBIN.NS'
+    elif 'infosys' in topic.lower() or 'infy' in topic.lower(): symbol = 'INFY.NS'
+    elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
     
-    # 🌟 लाईव्ह मार्केट डेटा तयार करा
     price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
     
@@ -165,13 +177,12 @@ def mentor():
     SuperTrend: {st}
     MACD: {macd}
     Volume: {vol}
-    Target: ₹{target}
-    Stop-Loss: ₹{stop_loss}
+    Suggested Target: ₹{target}
+    Suggested Stop-Loss: ₹{stop_loss}
     Last 5 candles: {chart_data[-5:]}
     """
     
-    prompt = build_mentor_prompt(topic, market_context)
-    
+    prompt = build_mentor_prompt(topic, market_context, capital)
     models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
@@ -188,13 +199,12 @@ def mentor():
                         return jsonify({"reply": final_reply, "topic": topic})
                 elif res.status_code == 503:
                     time.sleep(2); continue
-                else:
-                    break
+                else: break
             except:
                 time.sleep(2); continue
     return jsonify({"error": "AI व्यस्त आहे. काही वेळाने प्रयत्न करा."})
 
-# ==================== 🌟 टॉप ३ गोल्डन चान्स ====================
+# ==================== 🌟 Top Stocks ====================
 def get_top_10():
     results = []
     mem = load_memory()
@@ -215,13 +225,31 @@ def get_top_10():
         save_memory(mem)
     return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "WAIT ⏸️", "chart_data": [2500]*10}]
 
-# ==================== 🌟 चॅट रूट ====================
+# ==================== 🌟 Daily Self-Improvement ====================
+def daily_self_improvement():
+    mem = load_memory()
+    today = datetime.now().strftime('%Y-%m-%d')
+    if not mem.get('daily_learning') or mem['daily_learning'][-1].get('date') != today:
+        total = mem.get('total_signals', 0)
+        wins = mem.get('successful_calls', 0)
+        win_rate = round((wins / max(total, 1)) * 100, 1)
+        if win_rate >= 60: improvement = "बॉट चांगली कामगिरी करत आहे. स्ट्रॅटेजी यशस्वी आहे."
+        elif win_rate >= 40: improvement = "बॉट मध्यम कामगिरी करत आहे. Stop-Loss कडक करा."
+        else: improvement = "बॉटची कामगिरी कमी आहे. 'WAIT' मोडमध्ये जास्त वेळ घालवा."
+        mem['daily_learning'].append({
+            "date": today, "total_signals": total, "win_rate": win_rate,
+            "improvement": improvement,
+            "remaining": "पुढील दिवशी RSI आणि Volume चे विश्लेषण अधिक अचूक करायचे."
+        })
+        mem['daily_learning'] = mem['daily_learning'][-7:]
+        save_memory(mem)
+
+# ==================== 🌟 Routes ====================
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
     full_prompt = data.get('message')
     if not API_KEY: return jsonify({"error": "API Key नाही!"})
-    
     models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
@@ -249,6 +277,7 @@ def get_data():
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
+    daily_self_improvement()
     symbol = 'RELIANCE.NS'
     price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
     target, stop_loss = calculate_targets(price, signal)
@@ -270,10 +299,11 @@ def home():
         chart_data=json.dumps(chart_data),
         memory=mem, win_rate=win_rate, last_learning=last_learning,
         guardian_log=mem.get('guardian_log', [])[-5:],
-        daily_goal=mem.get('daily_goal', "आज शिस्त पाळायची आहे!")
+        daily_goal=mem.get('daily_goal', "आज शिस्त पाळायची आहे!"),
+        daily_learning=mem.get('daily_learning', [])
     )
 
-# ==================== 🌟 HTML + UI (सर्व फीचर्स एकत्र) ====================
+# ==================== 🌟 HTML Template (सर्व फीचर्स एकत्र) ====================
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="mr">
@@ -281,7 +311,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Dual AI Bots</title>
+<title>VARDAN 2.0 | Decision Support</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -336,7 +366,8 @@ header div.t{flex:1}
 .scalp-box b{display:block;font-size:14px;margin-top:4px;color:var(--sky)}
 .mentor-box{background:rgba(16,185,129,0.1);border:1px solid var(--green);border-radius:12px;padding:12px;font-size:13px;line-height:1.6;color:#D1FAE5;min-height:60px}
 .goal-box{background:rgba(245,158,11,0.15);border:1px solid var(--yellow);border-radius:12px;padding:10px;font-size:13px;color:#FDE68A;text-align:center}
-form.chat-form{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg2);border-top:1px solid #2a4a8c;align-items:flex-end;z-index:5}
+form.chat-form{position:fixed;bottom:0;left:0;right:0;display:flex;flex-direction:column;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg2);border-top:1px solid #2a4a8c;align-items:stretch;z-index:5}
+.chat-row{display:flex;gap:8px;align-items:flex-end}
 textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:14px;padding:11px 14px;font-size:16px;font-family:inherit;resize:none;max-height:120px;min-height:44px}
 .go{background:var(--org);color:#1a0d00;border:0;border-radius:50%;width:48px;height:48px;font-size:20px;flex:none;cursor:pointer;}
 #log{max-height:200px;overflow-y:auto;border-top:1px solid #2a4a8c;padding:10px;display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,0.1)}
@@ -351,7 +382,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Dual AI Bots + Self Improvement</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Decision Support Tool | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -361,8 +392,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div class="dashboard">
-    <div class="warning-box">⚠️ <b>सूचना:</b> ट्रेडिंगमध्ये जोखीम असते. नेहमी Stop-Loss वापरा.</div>
-
+    <div class="warning-box">⚠️ <b>सूचना:</b> हे केवळ शैक्षणिक आणि विश्लेषणात्मक उद्देशासाठी आहे. हा गुंतवणूक सल्ला नाही. निर्णय आणि जबाबदारी वापरकर्त्याची.</div>
     <div class="goal-box">🎯 <b>आजचं ध्येय:</b> {{ daily_goal }}</div>
 
     <div class="dept-tabs">
@@ -373,10 +403,8 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="quote-box">💡 {{ quote }}</div>
-
     <div class="chart-container"><canvas id="liveChart"></canvas></div>
 
-    <!-- 🌟 स्कॅल्पिंग पॅनेल -->
     <div id="scalping-panel" class="action-panel">
         <h3>⚡ स्कॅल्पिंग झोन (Live Tools)</h3>
         <div class="scalp-grid">
@@ -397,16 +425,15 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
         </div>
     </div>
 
-    <!-- 🌟 चॅट डॅशबोर्डच्या आत -->
     <div class="chat-card">
-      <h3>💬 VARDAN AI Mentor</h3>
+      <h3>💬 VARDAN AI Mentor (Decision Support)</h3>
       <div id="log">
-        <div class="m a">Hello Boss! 👋 मी तुमचा AI Mentor. खाली विषय टाका (उदा. Gold, RSI) आणि मी संपूर्ण मार्गदर्शन देतो.</div>
+        <div class="m a">Hello Boss! 👋 मी VARDAN Mentor. तुमचं भांडवल टाका आणि विषय विचारा (उदा. Gold, RSI, Scalping) — मी लाईव्ह डेटावर आधारित विश्लेषण देतो.</div>
       </div>
     </div>
 
     <div class="mentor-box" id="mentor-box">
-        🧠 <b>Mentor Bot:</b> तुमच्या विषयावर सखोल मार्गदर्शन येथे दिसेल. खाली विषय टाका (उदा. Gold, RSI).
+        🧠 <b>Mentor Bot:</b> तुमच्या विषयावर सखोल विश्लेषण येथे दिसेल.
     </div>
 
     <div class="top-list">
@@ -454,8 +481,13 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <form class="chat-form" id="chat-form">
-  <textarea id="in" rows="1" placeholder="विषय किंवा प्रश्न (उदा. Gold, RSI)..."></textarea>
-  <button type="button" class="go" id="send-btn">➤</button>
+  <div class="chat-row">
+    <textarea id="in" rows="1" placeholder="विषय किंवा प्रश्न (उदा. Gold, RSI)..."></textarea>
+    <button type="button" class="go" id="send-btn">➤</button>
+  </div>
+  <div style="display:flex;gap:8px">
+    <input id="capital" type="number" value="10000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
+  </div>
 </form>
 
 <script>
@@ -551,19 +583,18 @@ function addMessage(role, text) {
 async function sendMessage() {
     const msg = input.value.trim();
     if (!msg) return;
-    if(msg.toLowerCase().includes('scalp') || msg.includes('स्कॅल्पिंग')) {
-        switchDept('scalping');
-    }
+    if(msg.toLowerCase().includes('scalp') || msg.includes('स्कॅल्पिंग')) switchDept('scalping');
     addMessage('user', msg);
     input.value = '';
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
     botDiv.style.color = '';
+    const capital = parseFloat(document.getElementById('capital').value) || 10000;
     
     try {
         const res = await fetch('/mentor', {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({topic: msg})
+            body: JSON.stringify({topic: msg, capital: capital})
         });
         const data = await res.json();
         if(data.reply) {
