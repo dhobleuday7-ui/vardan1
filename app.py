@@ -8,20 +8,18 @@ app = Flask(__name__)
 API_KEY = os.getenv('GEMINI_API_KEY')
 MEMORY_FILE = 'trade_memory.json'
 
-# ==================== 🌟 Knowledge Base ====================
-MENTOR_KNOWLEDGE = """
-ट्रेडिंगचे सुवर्ण नियम (Top 100 Books):
-- Trading in the Zone (Mark Douglas): भावनांवर नियंत्रण ठेवा.
-- Jesse Livermore: नफा वाढू द्या, तोटा लवकर कापा.
-- Van K. Tharp: प्रत्येक ट्रेडमध्ये 1-2% पेक्षा जास्त रिस्क नको.
-- Trend is your friend.
-- Risk/Reward किमान 1:2.
-- Stop-Loss शिवाय ट्रेड नको.
-- Revenge Trading टाळा.
-- स्कॅल्पिंग: RSI + Volume.
-- ऑप्शन: Theta Decay लक्षात घ्या.
-- Trading Journal ठेवा.
-"""
+# ==================== 🌟 Cache ====================
+CACHE = {}
+CACHE_TIME = {}
+
+def get_cached(key, func, ttl=300):
+    now = time.time()
+    if key in CACHE and now - CACHE_TIME.get(key, 0) < ttl:
+        return CACHE[key]
+    res = func()
+    CACHE[key] = res
+    CACHE_TIME[key] = now
+    return res
 
 # ==================== 🌟 Memory ====================
 def load_memory():
@@ -56,8 +54,9 @@ TRADING_QUOTES = [
 
 def get_index_data(symbol):
     try:
-        data = yf.Ticker(symbol).history(period="1d", interval="5m")
-        return str(round(data['Close'].iloc[-1], 2)) if not data.empty else "N/A"
+        data = get_cached(symbol, lambda: yf.Ticker(symbol).history(period="1d", interval="5m"))
+        if data is None or data.empty: return "N/A"
+        return str(round(data['Close'].iloc[-1], 2))
     except: return "N/A"
 
 def calculate_supertrend(prices, multiplier=3, period=10):
@@ -81,11 +80,11 @@ def calculate_volume(volumes):
         return "उच्च" if volumes[-1] > np.mean(volumes[-20:]) * 1.5 else "सामान्य"
     except: return "N/A"
 
-def get_market_data(symbol):
+def fetch_market_data(symbol):
     try:
         data = yf.Ticker(symbol).history(period="5d", interval="1h")
         if data.empty or len(data) < 20:
-            return 100.0, 0, "अनिश्चित", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+            return None
         prices, volumes = data['Close'].values, data['Volume'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
@@ -108,44 +107,44 @@ def get_market_data(symbol):
         else: signal, signal_class = "अनिश्चित (Wait)", "wait-signal"
         return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, [round(p, 2) for p in prices[-15:]]
     except:
+        return None
+
+def get_market_data(symbol):
+    data = get_cached(f"md_{symbol}", lambda: fetch_market_data(symbol), ttl=300)
+    if data is None:
         return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+    return data
 
 def calculate_targets(price, signal):
     if "तेजी" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
     elif "मंदी" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     return price, price
 
-# ==================== 🌟 प्रगत टूल्स (Fibonacci, Sweep, FVG, AMD) ====================
+# ==================== 🌟 प्रगत टूल्स ====================
 def calculate_fibonacci(prices):
     try:
-        high = max(prices[-10:])
-        low = min(prices[-10:])
+        high, low = max(prices[-10:]), min(prices[-10:])
         diff = high - low
+        if diff == 0: return {"fib_382": 0, "fib_618": 0, "fib_ext_1618": 0}
         return {
             "fib_382": round(high - diff * 0.382, 2),
             "fib_618": round(high - diff * 0.618, 2),
             "fib_ext_1618": round(low + diff * 1.618, 2)
         }
-    except: return {"fib_382": "N/A", "fib_618": "N/A", "fib_ext_1618": "N/A"}
+    except: return {"fib_382": 0, "fib_618": 0, "fib_ext_1618": 0}
 
 def detect_liquidity_sweep(prices):
     try:
-        recent_low = min(prices[-5:-1])
-        recent_high = max(prices[-5:-1])
-        last = prices[-1]
-        if last < recent_low and prices[-2] > recent_low:
-            return "Bullish Sweep"
-        elif last > recent_high and prices[-2] < recent_high:
-            return "Bearish Sweep"
+        recent_low, recent_high, last = min(prices[-5:-1]), max(prices[-5:-1]), prices[-1]
+        if last < recent_low and prices[-2] > recent_low: return "Bullish Sweep"
+        elif last > recent_high and prices[-2] < recent_high: return "Bearish Sweep"
         return "No Sweep"
     except: return "N/A"
 
 def detect_fvg(prices):
     try:
-        if prices[-3] < prices[-1] and prices[-2] > min(prices[-3], prices[-1]):
-            return "Bullish FVG"
-        elif prices[-3] > prices[-1] and prices[-2] < max(prices[-3], prices[-1]):
-            return "Bearish FVG"
+        if prices[-3] < prices[-1] and prices[-2] > min(prices[-3], prices[-1]): return "Bullish FVG"
+        elif prices[-3] > prices[-1] and prices[-2] < max(prices[-3], prices[-1]): return "Bearish FVG"
         return "No FVG"
     except: return "N/A"
 
@@ -173,8 +172,8 @@ def combined_verdict(symbol):
     if "Bearish Sweep" in sweep: combined_score -= 1
     if "Bullish FVG" in fvg: combined_score += 1
     if "Bearish FVG" in fvg: combined_score -= 1
-    if price > fib["fib_618"]: combined_score += 1
-    if price < fib["fib_382"]: combined_score -= 1
+    if fib["fib_618"] != 0 and price > fib["fib_618"]: combined_score += 1
+    if fib["fib_382"] != 0 and price < fib["fib_382"]: combined_score -= 1
     
     if combined_score >= 3: verdict = "RSI 60 (मजबूत तेजी)"
     elif combined_score >= 1: verdict = "RSI 60 (सौम्य तेजी)"
@@ -188,35 +187,35 @@ def combined_verdict(symbol):
         "amd_session": amd, "rsi": rsi, "macd": macd, "st": st, "vol": vol
     }
 
-# ==================== 🌟 Mentor Prompt ====================
+# ==================== 🌟 SHORT & FAST Mentor Prompt ====================
 def build_mentor_prompt(topic, market_context, capital=5000, target=1000):
-    return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि चॅलेंज-प्रिय ट्रेडिंग विश्लेषक.
-{MENTOR_KNOWLEDGE}
+    return f"""तू VARDAN Mentor आहेस. उत्तर **अत्यंत शॉर्ट, थेट आणि मराठीत** दे (कमाल ८० शब्द).
+विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
 
-बॉसचा विषय: "{topic}".
-बॉसचे भांडवल: ₹{capital}.
-बॉसचे दैनिक लक्ष्य: ₹{target}.
-सध्याची लाईव्ह मार्केट स्थिती: {market_context}.
+डेटा:
+{market_context}
 
-तू खालील नियम काटेकोरपणे पाळ:
-1. दिलेल्या सर्व टूल्सचा (Fibonacci, Liquidity Sweep, FVG, AMD, MACD, RSI) एकत्रित वापर करून तटस्थ विश्लेषण दे.
-2. सध्याचा ट्रेंड (तेजी/मंदी/अनिश्चित) सांग.
-3. Fibonacci लेव्हल्स आणि Liquidity Sweep / FVG चा अर्थ सांग.
-4. कधीही 'BUY' किंवा 'SELL' असा थेट आदेश देऊ नकोस. फक्त सांकेतिक शब्द वापर:
-   - "RSI 60" = तेजीची शक्यता
-   - "Hammer 30" = मंदीची शक्यता
-   - "अनिश्चित" = थांबणे योग्य
-5. ₹{capital} भांडवलानुसार २% जोखीमीसाठी कमाल पोझिशन साइज सांग.
-6. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस.
-7. शेवटी सूचना जोड: "हा गुंतवणूक सल्ला नाही; निर्णय आणि जबाबदारी तुमची."
-8. उत्तर मराठीत आणि 300 शब्दांत दे."""
+खालील फॉरमॅटमध्येच उत्तर दे (हेच शब्द वापर):
+1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
+2. **ट्रिगर:** ₹[किंमत]
+3. **टार्गेट:** ₹[किंमत]
+4. **स्टॉप-लॉस:** ₹[किंमत]
+5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
+6. **कारण:** [१ ओळीत]
+
+नियम:
+- कधीही 'BUY/SELL' म्हणू नकोस.
+- लांबलचक निबंध नको. फक्त वरील ६ मुद्दे.
+- शेवटी: "हा गुंतवणूक सल्ला नाही."
+"""
 
 def guardian_verify(topic, reply_text, mem):
+    topic = topic.strip()[:50]
     has_sl = "Stop-Loss" in reply_text or "जोखीम" in reply_text or "रिस्क" in reply_text
     if not has_sl:
-        reply_text += "\n\n🛡️ Guardian Verification: नेहमी Stop-Loss वापरा आणि 2% रिस्क रूल पाळा."
+        reply_text += "\n\n🛡️ Guardian: Stop-Loss वापरा."
     mem["mentor_memory"][topic] = {
-        "last_reply": reply_text[:500],
+        "last_reply": reply_text[:300],
         "timestamp": datetime.now().strftime('%H:%M:%S'),
         "verified": has_sl
     }
@@ -250,42 +249,38 @@ def mentor():
     market_context = f"""
     Symbol: {symbol}
     Live Price: ₹{price}
-    Combined Verdict: {combined['verdict']}
-    Combined Score: {combined['combined_score']}
+    Verdict: {combined['verdict']}
     Fibonacci: {combined['fibonacci']}
-    Liquidity Sweep: {combined['liquidity_sweep']}
+    Sweep: {combined['liquidity_sweep']}
     FVG: {combined['fvg']}
-    AMD Session: {combined['amd_session']}
+    AMD: {combined['amd_session']}
     RSI: {combined['rsi']}
     MACD: {combined['macd']}
     SuperTrend: {combined['st']}
     Volume: {combined['vol']}
-    Suggested Target: ₹{target_price}
-    Suggested Stop-Loss: ₹{stop_loss}
-    Last 5 candles: {chart_data[-5:]}
+    Target: ₹{target_price}
+    Stop-Loss: ₹{stop_loss}
     """
     
     prompt = build_mentor_prompt(topic, market_context, capital, target)
-    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
+    models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 400}}
-        for attempt in range(2):
-            try:
-                res = requests.post(url, json=payload, timeout=15)
-                if res.status_code == 200:
-                    d = res.json()
-                    parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
-                    if parts and 'text' in parts[0]:
-                        raw_reply = parts[0]['text']
-                        final_reply = guardian_verify(topic, raw_reply, mem)
-                        return jsonify({"reply": final_reply, "topic": topic})
-                elif res.status_code == 503:
-                    time.sleep(2); continue
-                else: break
-            except:
-                time.sleep(2); continue
-    return jsonify({"error": "AI व्यस्त आहे. काही वेळाने प्रयत्न करा."})
+        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 100}}
+        try:
+            res = requests.post(url, json=payload, timeout=10)
+            if res.status_code == 200:
+                d = res.json()
+                parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+                if parts and 'text' in parts[0]:
+                    raw_reply = parts[0]['text']
+                    final_reply = guardian_verify(topic, raw_reply, mem)
+                    return jsonify({"reply": final_reply, "topic": topic})
+            elif res.status_code == 503:
+                continue
+        except:
+            continue
+    return jsonify({"error": "AI व्यस्त आहे. पुन्हा प्रयत्न करा."})
 
 # ==================== 🌟 Top Stocks ====================
 def get_top_10():
@@ -301,9 +296,9 @@ def get_top_10():
         mem['total_challenges'] = mem.get('total_challenges', 0) + 1
         if top_pick['score'] > 0:
             mem['successful_challenges'] = mem.get('successful_challenges', 0) + 1
-            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} RSI 60 चॅलेंज यशस्वी.")
+            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} RSI 60 यशस्वी.")
         else:
-            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} अनिश्चित (Wait).")
+            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} अनिश्चित.")
         mem['challenge_notes'] = mem['challenge_notes'][-5:]
         save_memory(mem)
     return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "अनिश्चित", "chart_data": [2500]*10}]
@@ -316,14 +311,10 @@ def daily_self_improvement():
         total = mem.get('total_challenges', 0)
         wins = mem.get('successful_challenges', 0)
         win_rate = round((wins / max(total, 1)) * 100, 1)
-        if win_rate >= 60: improvement = "VARDAN चांगली कामगिरी करत आहे. चॅलेंज यशस्वी आहे."
-        elif win_rate >= 40: improvement = "VARDAN मध्यम कामगिरी करत आहे. Stop-Loss कडक करा."
-        else: improvement = "VARDAN ची कामगिरी कमी आहे. 'अनिश्चित' मोडमध्ये जास्त वेळ घालवा."
-        mem['daily_learning'].append({
-            "date": today, "total_challenges": total, "win_rate": win_rate,
-            "improvement": improvement,
-            "remaining": "पुढील दिवशी RSI आणि Volume चे विश्लेषण अधिक अचूक करायचे."
-        })
+        if win_rate >= 60: improvement = "VARDAN चांगली कामगिरी."
+        elif win_rate >= 40: improvement = "VARDAN मध्यम कामगिरी."
+        else: improvement = "VARDAN कमी कामगिरी. 'अनिश्चित' मध्ये थांबा."
+        mem['daily_learning'].append({"date": today, "total": total, "win_rate": win_rate, "improvement": improvement})
         mem['daily_learning'] = mem['daily_learning'][-7:]
         save_memory(mem)
 
@@ -333,22 +324,20 @@ def chat():
     data = request.get_json()
     full_prompt = data.get('message')
     if not API_KEY: return jsonify({"error": "API Key नाही!"})
-    models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
+    models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.6, "maxOutputTokens": 300}}
-        for attempt in range(2):
-            try:
-                res = requests.post(url, json=payload, timeout=15)
-                if res.status_code == 200:
-                    d = res.json()
-                    parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
-                    if parts and 'text' in parts[0]: return jsonify({"reply": parts[0]['text']})
-                elif res.status_code == 503:
-                    time.sleep(2); continue
-                else: break
-            except:
-                time.sleep(2); continue
+        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 100}}
+        try:
+            res = requests.post(url, json=payload, timeout=10)
+            if res.status_code == 200:
+                d = res.json()
+                parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
+                if parts and 'text' in parts[0]: return jsonify({"reply": parts[0]['text']})
+            elif res.status_code == 503:
+                continue
+        except:
+            continue
     return jsonify({"error": "AI व्यस्त आहे. पुन्हा प्रयत्न करा."})
 
 @app.route('/data')
@@ -394,7 +383,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Challenge Mode</title>
+<title>VARDAN 2.0 | Fast Mode</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -465,7 +454,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Challenge Mode | Self-Learning</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Fast Mode | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -509,18 +498,18 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="chat-card">
-      <h3>💬 VARDAN Challenge Mentor</h3>
+      <h3>💬 VARDAN Fast Mentor</h3>
       <div id="log">
-        <div class="m a">Hello Boss! 👋 मी VARDAN. माझं ध्येय एकच आहे—₹५,००० भांडवलावर ₹१,००० कमावण्याचं आव्हान पूर्ण करणं. तुमचं भांडवल आणि लक्ष्य टाका, विषय विचारा (उदा. Gold, RSI, Scalping) — मी लाईव्ह डेटावर आधारित विश्लेषण आणि सांकेतिक निकष देतो.</div>
+        <div class="m a">Hello Boss! 👋 मी VARDAN. विषय विचारा (उदा. Gold, RSI, Reliance) — मी झटपट ६ मुद्द्यांचा प्लॅन देतो: निकष, ट्रिगर, टार्गेट, SL, पोझिशन साइज.</div>
       </div>
     </div>
 
     <div class="mentor-box" id="mentor-box">
-        🧠 <b>VARDAN:</b> तुमच्या विषयावर सखोल विश्लेषण येथे दिसेल.
+        🧠 <b>VARDAN:</b> तुमच्या विषयावर झटपट प्लॅन येथे दिसेल.
     </div>
 
     <div class="top-list">
-        <h3>🏆 टॉप ३ आव्हाने (Challenges)</h3>
+        <h3>🏆 टॉप ३ आव्हाने</h3>
         {% for stock in top_stocks[:3] %}
             <div class="stock-item">
                 <button class="stock-btn" onclick="selectStock('{{ stock.symbol }}')">{{ loop.index }}. {{ stock.name }}</button>
@@ -554,7 +543,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="ai-brain-box">
-        <h3>🛡️ Guardian Verification & Challenge Memory</h3>
+        <h3>🛡️ Guardian Verification & Memory</h3>
         <div class="stat-row"><span>Win Rate:</span><b style="color:var(--green)">{{ win_rate }}%</b></div>
         <div class="stat-row"><span>Latest Learning:</span><b style="color:var(--yellow)">{{ last_learning }}</b></div>
         {% for log in guardian_log %}
@@ -565,7 +554,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <form class="chat-form" id="chat-form">
   <div class="chat-row">
-    <textarea id="in" rows="1" placeholder="विषय किंवा प्रश्न (उदा. Gold, RSI)..."></textarea>
+    <textarea id="in" rows="1" placeholder="विषय (उदा. Gold, RSI)..."></textarea>
     <button type="button" class="go" id="send-btn">➤</button>
   </div>
   <div style="display:flex;gap:8px">
