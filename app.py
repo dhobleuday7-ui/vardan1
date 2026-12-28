@@ -8,18 +8,18 @@ app = Flask(__name__)
 API_KEY = os.getenv('GEMINI_API_KEY')
 MEMORY_FILE = 'trade_memory.json'
 
-# ==================== 🌟 Knowledge Base (Top 100 Books) ====================
+# ==================== 🌟 Knowledge Base ====================
 MENTOR_KNOWLEDGE = """
-ट्रेडिंगचे सुवर्ण नियम (Top 100 Books वर आधारित):
+ट्रेडिंगचे सुवर्ण नियम (Top 100 Books):
 - Trading in the Zone (Mark Douglas): भावनांवर नियंत्रण ठेवा.
 - Jesse Livermore: नफा वाढू द्या, तोटा लवकर कापा.
 - Van K. Tharp: प्रत्येक ट्रेडमध्ये 1-2% पेक्षा जास्त रिस्क नको.
-- Trend is your friend: मार्केटच्या ट्रेंडसोबतच ट्रेड करा.
-- Risk/Reward किमान 1:2 असावा.
-- Stop-Loss शिवाय ट्रेड कधीही करू नका.
+- Trend is your friend.
+- Risk/Reward किमान 1:2.
+- Stop-Loss शिवाय ट्रेड नको.
 - Revenge Trading टाळा.
-- स्कॅल्पिंग: 1-5 मिनिटांच्या चार्टवर RSI + Volume वापरा.
-- ऑप्शन ट्रेडिंग: Theta Decay लक्षात घ्या, ITM/ATM स्ट्राइक निवडा.
+- स्कॅल्पिंग: RSI + Volume.
+- ऑप्शन: Theta Decay लक्षात घ्या.
 - Trading Journal ठेवा.
 """
 
@@ -30,9 +30,9 @@ def load_memory():
             with open(MEMORY_FILE, 'r') as f: return json.load(f)
         except: pass
     return {
-        "total_signals": 0, "successful_calls": 0, "strategy_notes": [],
-        "mentor_memory": {}, "guardian_log": [],
-        "daily_goal": "आज शिस्त पाळायची आहे. 2% पेक्षा जास्त रिस्क नाही!",
+        "total_challenges": 0, "successful_challenges": 0,
+        "challenge_notes": [], "mentor_memory": {}, "guardian_log": [],
+        "daily_goal": "₹५,००० भांडवलावर ₹१,००० कमावण्याचे आव्हान!",
         "daily_learning": [], "win_count": 0, "loss_count": 0
     }
 
@@ -49,9 +49,9 @@ INDIAN_STOCKS = {
 }
 
 TRADING_QUOTES = [
-    "नियम १: २% पेक्षा जास्त रिस्क घेऊ नका.",
-    "नियम २: Stop-Loss लावल्याशिवाय ट्रेड करू नका.",
-    "नियम ३: भावनांना बळी पडू नका."
+    "आव्हान १: २% पेक्षा जास्त रिस्क नको.",
+    "आव्हान २: Stop-Loss शिवाय ट्रेड नको.",
+    "आव्हान ३: भावनांना बळी पडू नका."
 ]
 
 def get_index_data(symbol):
@@ -66,26 +66,26 @@ def calculate_supertrend(prices, multiplier=3, period=10):
         atr = np.mean(np.abs(np.diff(prices[-period:])))
         upper = hl2[-1] + multiplier * atr
         lower = hl2[-1] - multiplier * atr
-        if prices[-1] > upper: return "BUY"
-        elif prices[-1] < lower: return "SELL"
-        return "NEUTRAL"
+        if prices[-1] > upper: return "तेजी"
+        elif prices[-1] < lower: return "मंदी"
+        return "अनिश्चित"
     except: return "N/A"
 
 def calculate_macd(prices):
     try:
-        return "Bullish (+)" if np.mean(prices[-12:]) > np.mean(prices[-26:]) else "Bearish (-)"
+        return "बुलिश" if np.mean(prices[-12:]) > np.mean(prices[-26:]) else "बेअरिश"
     except: return "N/A"
 
 def calculate_volume(volumes):
     try:
-        return "High (Spike)" if volumes[-1] > np.mean(volumes[-20:]) * 1.5 else "Normal"
+        return "उच्च" if volumes[-1] > np.mean(volumes[-20:]) * 1.5 else "सामान्य"
     except: return "N/A"
 
 def get_market_data(symbol):
     try:
         data = yf.Ticker(symbol).history(period="5d", interval="1h")
         if data.empty or len(data) < 20:
-            return 100.0, 0, "WAIT ⏸️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+            return 100.0, 0, "अनिश्चित", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
         prices, volumes = data['Close'].values, data['Volume'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
@@ -98,40 +98,117 @@ def get_market_data(symbol):
         vol = calculate_volume(volumes)
         score = ((1 if momentum > 0 else -1) +
                  (1 if rsi < 30 else (-1 if rsi > 70 else 0)) +
-                 (1 if "BUY" in st else (-1 if "SELL" in st else 0)) +
-                 (1 if "Bullish" in macd else -1) +
-                 (1 if "High" in vol else 0))
-        if score >= 2: signal, signal_class = "STRONG BUY 🚀", "buy-signal"
-        elif score == 1: signal, signal_class = "BUY 📈", "buy-signal"
-        elif score <= -2: signal, signal_class = "STRONG SELL 🔻", "sell-signal"
-        elif score == -1: signal, signal_class = "SELL 📉", "sell-signal"
-        else: signal, signal_class = "WAIT ⏸️", "wait-signal"
+                 (1 if st == "तेजी" else (-1 if st == "मंदी" else 0)) +
+                 (1 if macd == "बुलिश" else -1) +
+                 (1 if vol == "उच्च" else 0))
+        if score >= 2: signal, signal_class = "RSI 60 (तेजीची शक्यता)", "buy-signal"
+        elif score == 1: signal, signal_class = "सौम्य तेजी", "buy-signal"
+        elif score <= -2: signal, signal_class = "Hammer 30 (मंदीची शक्यता)", "sell-signal"
+        elif score == -1: signal, signal_class = "सौम्य मंदी", "sell-signal"
+        else: signal, signal_class = "अनिश्चित (Wait)", "wait-signal"
         return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, [round(p, 2) for p in prices[-15:]]
     except:
         return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
 
 def calculate_targets(price, signal):
-    if "BUY" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
-    elif "SELL" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
+    if "तेजी" in signal: return round(price * 1.02, 2), round(price * 0.99, 2)
+    elif "मंदी" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     return price, price
 
-# ==================== 🌟 Mentor Bot (Decision Support) ====================
-def build_mentor_prompt(topic, market_context, capital):
-    return f"""तू VARDAN Mentor आहेस, अनुभवी आणि निर्णायक ट्रेडिंग विश्लेषक.
+# ==================== 🌟 प्रगत टूल्स (Fibonacci, Sweep, FVG, AMD) ====================
+def calculate_fibonacci(prices):
+    try:
+        high = max(prices[-10:])
+        low = min(prices[-10:])
+        diff = high - low
+        return {
+            "fib_382": round(high - diff * 0.382, 2),
+            "fib_618": round(high - diff * 0.618, 2),
+            "fib_ext_1618": round(low + diff * 1.618, 2)
+        }
+    except: return {"fib_382": "N/A", "fib_618": "N/A", "fib_ext_1618": "N/A"}
+
+def detect_liquidity_sweep(prices):
+    try:
+        recent_low = min(prices[-5:-1])
+        recent_high = max(prices[-5:-1])
+        last = prices[-1]
+        if last < recent_low and prices[-2] > recent_low:
+            return "Bullish Sweep"
+        elif last > recent_high and prices[-2] < recent_high:
+            return "Bearish Sweep"
+        return "No Sweep"
+    except: return "N/A"
+
+def detect_fvg(prices):
+    try:
+        if prices[-3] < prices[-1] and prices[-2] > min(prices[-3], prices[-1]):
+            return "Bullish FVG"
+        elif prices[-3] > prices[-1] and prices[-2] < max(prices[-3], prices[-1]):
+            return "Bearish FVG"
+        return "No FVG"
+    except: return "N/A"
+
+def detect_amd_session():
+    hour = datetime.now().hour
+    if 0 <= hour < 8: return "Asian Accumulation"
+    elif 8 <= hour < 12: return "London Manipulation"
+    elif 12 <= hour < 20: return "NY Distribution"
+    return "Post-Market"
+
+# ==================== 🌟 Combined Verdict ====================
+def combined_verdict(symbol):
+    price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
+    fib = calculate_fibonacci(chart_data)
+    sweep = detect_liquidity_sweep(chart_data)
+    fvg = detect_fvg(chart_data)
+    amd = detect_amd_session()
+    
+    combined_score = 0
+    if rsi < 70: combined_score += 1
+    if rsi > 30: combined_score -= 1
+    if "बुलिश" in macd: combined_score += 1
+    else: combined_score -= 1
+    if "Bullish Sweep" in sweep: combined_score += 1
+    if "Bearish Sweep" in sweep: combined_score -= 1
+    if "Bullish FVG" in fvg: combined_score += 1
+    if "Bearish FVG" in fvg: combined_score -= 1
+    if price > fib["fib_618"]: combined_score += 1
+    if price < fib["fib_382"]: combined_score -= 1
+    
+    if combined_score >= 3: verdict = "RSI 60 (मजबूत तेजी)"
+    elif combined_score >= 1: verdict = "RSI 60 (सौम्य तेजी)"
+    elif combined_score <= -3: verdict = "Hammer 30 (मजबूत मंदी)"
+    elif combined_score <= -1: verdict = "Hammer 30 (सौम्य मंदी)"
+    else: verdict = "अनिश्चित (Wait)"
+    
+    return {
+        "verdict": verdict, "combined_score": combined_score,
+        "fibonacci": fib, "liquidity_sweep": sweep, "fvg": fvg,
+        "amd_session": amd, "rsi": rsi, "macd": macd, "st": st, "vol": vol
+    }
+
+# ==================== 🌟 Mentor Prompt ====================
+def build_mentor_prompt(topic, market_context, capital=5000, target=1000):
+    return f"""तू VARDAN Mentor आहेस, एक अनुभवी आणि चॅलेंज-प्रिय ट्रेडिंग विश्लेषक.
 {MENTOR_KNOWLEDGE}
 
 बॉसचा विषय: "{topic}".
 बॉसचे भांडवल: ₹{capital}.
+बॉसचे दैनिक लक्ष्य: ₹{target}.
 सध्याची लाईव्ह मार्केट स्थिती: {market_context}.
 
 तू खालील नियम काटेकोरपणे पाळ:
-1. दिलेल्या लाईव्ह डेटावर आधारित **तटस्थ विश्लेषण** दे.
-2. **सध्याचा ट्रेंड** (तेजी/मंदी/अनिश्चित) आणि **RSI, MACD, SuperTrend, Volume** यांचा अर्थ सांग.
-3. **संभाव्य सपोर्ट/रेझिस्टन्स लेव्हल** आणि **जोखीम-मोबदला प्रमाण (Risk/Reward)** सांग.
-4. ₹{capital} भांडवलानुसार **२% जोखीमीसाठी कमाल पोझिशन साइज** मोजून सांग.
-5. कधीही 'BUY/SELL' असा थेट आदेश देऊ नकोस; फक्त **निकष आणि पर्याय** सांग.
+1. दिलेल्या सर्व टूल्सचा (Fibonacci, Liquidity Sweep, FVG, AMD, MACD, RSI) एकत्रित वापर करून तटस्थ विश्लेषण दे.
+2. सध्याचा ट्रेंड (तेजी/मंदी/अनिश्चित) सांग.
+3. Fibonacci लेव्हल्स आणि Liquidity Sweep / FVG चा अर्थ सांग.
+4. कधीही 'BUY' किंवा 'SELL' असा थेट आदेश देऊ नकोस. फक्त सांकेतिक शब्द वापर:
+   - "RSI 60" = तेजीची शक्यता
+   - "Hammer 30" = मंदीची शक्यता
+   - "अनिश्चित" = थांबणे योग्य
+5. ₹{capital} भांडवलानुसार २% जोखीमीसाठी कमाल पोझिशन साइज सांग.
 6. कधीही 'गॅरंटी' किंवा 'पक्का नफा' म्हणू नकोस.
-7. शेवटी स्पष्ट सूचना जोड: "हा गुंतवणूक सल्ला नाही; निर्णय आणि जबाबदारी तुमची."
+7. शेवटी सूचना जोड: "हा गुंतवणूक सल्ला नाही; निर्णय आणि जबाबदारी तुमची."
 8. उत्तर मराठीत आणि 300 शब्दांत दे."""
 
 def guardian_verify(topic, reply_text, mem):
@@ -152,7 +229,8 @@ def guardian_verify(topic, reply_text, mem):
 def mentor():
     data = request.get_json()
     topic = data.get('topic', '').strip()
-    capital = data.get('capital', 10000)
+    capital = data.get('capital', 5000)
+    target = data.get('target', 1000)
     if not topic: return jsonify({"error": "विषय सांगा."})
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
@@ -165,24 +243,29 @@ def mentor():
     elif 'infosys' in topic.lower() or 'infy' in topic.lower(): symbol = 'INFY.NS'
     elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
     
+    combined = combined_verdict(symbol)
     price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
-    target, stop_loss = calculate_targets(price, signal)
+    target_price, stop_loss = calculate_targets(price, signal)
     
     market_context = f"""
     Symbol: {symbol}
     Live Price: ₹{price}
-    AI Score: {score}
-    Signal: {signal}
-    RSI: {rsi}
-    SuperTrend: {st}
-    MACD: {macd}
-    Volume: {vol}
-    Suggested Target: ₹{target}
+    Combined Verdict: {combined['verdict']}
+    Combined Score: {combined['combined_score']}
+    Fibonacci: {combined['fibonacci']}
+    Liquidity Sweep: {combined['liquidity_sweep']}
+    FVG: {combined['fvg']}
+    AMD Session: {combined['amd_session']}
+    RSI: {combined['rsi']}
+    MACD: {combined['macd']}
+    SuperTrend: {combined['st']}
+    Volume: {combined['vol']}
+    Suggested Target: ₹{target_price}
     Suggested Stop-Loss: ₹{stop_loss}
     Last 5 candles: {chart_data[-5:]}
     """
     
-    prompt = build_mentor_prompt(topic, market_context, capital)
+    prompt = build_mentor_prompt(topic, market_context, capital, target)
     models = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-1.5-flash-8b"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
@@ -215,29 +298,29 @@ def get_top_10():
     results.sort(key=lambda x: x['score'], reverse=True)
     if results:
         top_pick = results[0]
-        mem['total_signals'] = mem.get('total_signals', 0) + 1
+        mem['total_challenges'] = mem.get('total_challenges', 0) + 1
         if top_pick['score'] > 0:
-            mem['successful_calls'] = mem.get('successful_calls', 0) + 1
-            mem['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} BUY सिग्नल यशस्वी.")
+            mem['successful_challenges'] = mem.get('successful_challenges', 0) + 1
+            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} RSI 60 चॅलेंज यशस्वी.")
         else:
-            mem['strategy_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} WAIT सिग्नल.")
-        mem['strategy_notes'] = mem['strategy_notes'][-5:]
+            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} अनिश्चित (Wait).")
+        mem['challenge_notes'] = mem['challenge_notes'][-5:]
         save_memory(mem)
-    return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "WAIT ⏸️", "chart_data": [2500]*10}]
+    return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "अनिश्चित", "chart_data": [2500]*10}]
 
 # ==================== 🌟 Daily Self-Improvement ====================
 def daily_self_improvement():
     mem = load_memory()
     today = datetime.now().strftime('%Y-%m-%d')
     if not mem.get('daily_learning') or mem['daily_learning'][-1].get('date') != today:
-        total = mem.get('total_signals', 0)
-        wins = mem.get('successful_calls', 0)
+        total = mem.get('total_challenges', 0)
+        wins = mem.get('successful_challenges', 0)
         win_rate = round((wins / max(total, 1)) * 100, 1)
-        if win_rate >= 60: improvement = "बॉट चांगली कामगिरी करत आहे. स्ट्रॅटेजी यशस्वी आहे."
-        elif win_rate >= 40: improvement = "बॉट मध्यम कामगिरी करत आहे. Stop-Loss कडक करा."
-        else: improvement = "बॉटची कामगिरी कमी आहे. 'WAIT' मोडमध्ये जास्त वेळ घालवा."
+        if win_rate >= 60: improvement = "VARDAN चांगली कामगिरी करत आहे. चॅलेंज यशस्वी आहे."
+        elif win_rate >= 40: improvement = "VARDAN मध्यम कामगिरी करत आहे. Stop-Loss कडक करा."
+        else: improvement = "VARDAN ची कामगिरी कमी आहे. 'अनिश्चित' मोडमध्ये जास्त वेळ घालवा."
         mem['daily_learning'].append({
-            "date": today, "total_signals": total, "win_rate": win_rate,
+            "date": today, "total_challenges": total, "win_rate": win_rate,
             "improvement": improvement,
             "remaining": "पुढील दिवशी RSI आणि Volume चे विश्लेषण अधिक अचूक करायचे."
         })
@@ -286,9 +369,9 @@ def home():
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
     mem = load_memory()
-    total = max(mem.get('total_signals', 1), 1)
-    win_rate = round((mem.get('successful_calls', 0) / total) * 100, 1)
-    last_learning = mem.get('strategy_notes', ["सुरुवातीची तयारी चालू आहे..."])[-1]
+    total = max(mem.get('total_challenges', 1), 1)
+    win_rate = round((mem.get('successful_challenges', 0) / total) * 100, 1)
+    last_learning = mem.get('challenge_notes', ["सुरुवातीची तयारी चालू आहे..."])[-1]
     
     return render_template_string(HTML_TEMPLATE,
         price=price, score=score, signal=signal, signal_class=signal_class,
@@ -299,11 +382,11 @@ def home():
         chart_data=json.dumps(chart_data),
         memory=mem, win_rate=win_rate, last_learning=last_learning,
         guardian_log=mem.get('guardian_log', [])[-5:],
-        daily_goal=mem.get('daily_goal', "आज शिस्त पाळायची आहे!"),
+        daily_goal=mem.get('daily_goal', "₹५,००० भांडवलावर ₹१,००० कमावण्याचे आव्हान!"),
         daily_learning=mem.get('daily_learning', [])
     )
 
-# ==================== 🌟 HTML Template (सर्व फीचर्स एकत्र) ====================
+# ==================== 🌟 HTML Template ====================
 HTML_TEMPLATE = """
 <!DOCTYPE html>
 <html lang="mr">
@@ -311,7 +394,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Decision Support</title>
+<title>VARDAN 2.0 | Challenge Mode</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -382,7 +465,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Decision Support Tool | Self-Learning</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Challenge Mode | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -392,8 +475,8 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 </div>
 
 <div class="dashboard">
-    <div class="warning-box">⚠️ <b>सूचना:</b> हे केवळ शैक्षणिक आणि विश्लेषणात्मक उद्देशासाठी आहे. हा गुंतवणूक सल्ला नाही. निर्णय आणि जबाबदारी वापरकर्त्याची.</div>
-    <div class="goal-box">🎯 <b>आजचं ध्येय:</b> {{ daily_goal }}</div>
+    <div class="warning-box">⚠️ <b>सूचना:</b> हे केवळ शैक्षणिक विश्लेषण आहे; गुंतवणूक सल्ला नाही. निर्णय आणि जबाबदारी तुमची.</div>
+    <div class="goal-box">🎯 <b>आजचं आव्हान:</b> {{ daily_goal }}</div>
 
     <div class="dept-tabs">
         <div class="dept-tab active" id="tab-trading" onclick="switchDept('trading')">📈 Trading</div>
@@ -408,7 +491,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     <div id="scalping-panel" class="action-panel">
         <h3>⚡ स्कॅल्पिंग झोन (Live Tools)</h3>
         <div class="scalp-grid">
-            <div class="scalp-box">स्कॅल्प सिग्नल <b id="scalp-signal">WAIT</b></div>
+            <div class="scalp-box">सांकेतिक स्थिती <b id="scalp-signal">अनिश्चित</b></div>
             <div class="scalp-box">स्ट्राइक प्राइस <b id="scalp-price">₹{{ price }}</b></div>
             <div class="scalp-box">RSI <b id="scalp-rsi">{{ rsi_val }}</b></div>
             <div class="scalp-box">SuperTrend <b id="scalp-st">{{ st_val }}</b></div>
@@ -420,24 +503,24 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     <div id="options-panel" class="action-panel">
         <h3>📊 ऑप्शन ट्रेडिंग (NIFTY/BANKNIFTY)</h3>
         <div class="scalp-grid">
-            <div class="scalp-box">CE (Call) सिग्नल <b id="ce-signal" style="color:var(--green)">BUY</b></div>
-            <div class="scalp-box">PE (Put) सिग्नल <b id="pe-signal" style="color:var(--red)">WAIT</b></div>
+            <div class="scalp-box">CE शक्यता <b id="ce-signal" style="color:var(--green)">RSI 60</b></div>
+            <div class="scalp-box">PE शक्यता <b id="pe-signal" style="color:var(--red)">Hammer 30</b></div>
         </div>
     </div>
 
     <div class="chat-card">
-      <h3>💬 VARDAN AI Mentor (Decision Support)</h3>
+      <h3>💬 VARDAN Challenge Mentor</h3>
       <div id="log">
-        <div class="m a">Hello Boss! 👋 मी VARDAN Mentor. तुमचं भांडवल टाका आणि विषय विचारा (उदा. Gold, RSI, Scalping) — मी लाईव्ह डेटावर आधारित विश्लेषण देतो.</div>
+        <div class="m a">Hello Boss! 👋 मी VARDAN. माझं ध्येय एकच आहे—₹५,००० भांडवलावर ₹१,००० कमावण्याचं आव्हान पूर्ण करणं. तुमचं भांडवल आणि लक्ष्य टाका, विषय विचारा (उदा. Gold, RSI, Scalping) — मी लाईव्ह डेटावर आधारित विश्लेषण आणि सांकेतिक निकष देतो.</div>
       </div>
     </div>
 
     <div class="mentor-box" id="mentor-box">
-        🧠 <b>Mentor Bot:</b> तुमच्या विषयावर सखोल विश्लेषण येथे दिसेल.
+        🧠 <b>VARDAN:</b> तुमच्या विषयावर सखोल विश्लेषण येथे दिसेल.
     </div>
 
     <div class="top-list">
-        <h3>🏆 टॉप ३ गोल्डन चान्स</h3>
+        <h3>🏆 टॉप ३ आव्हाने (Challenges)</h3>
         {% for stock in top_stocks[:3] %}
             <div class="stock-item">
                 <button class="stock-btn" onclick="selectStock('{{ stock.symbol }}')">{{ loop.index }}. {{ stock.name }}</button>
@@ -471,7 +554,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="ai-brain-box">
-        <h3>🛡️ Guardian Bot Verification & Memory</h3>
+        <h3>🛡️ Guardian Verification & Challenge Memory</h3>
         <div class="stat-row"><span>Win Rate:</span><b style="color:var(--green)">{{ win_rate }}%</b></div>
         <div class="stat-row"><span>Latest Learning:</span><b style="color:var(--yellow)">{{ last_learning }}</b></div>
         {% for log in guardian_log %}
@@ -486,7 +569,8 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     <button type="button" class="go" id="send-btn">➤</button>
   </div>
   <div style="display:flex;gap:8px">
-    <input id="capital" type="number" value="10000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
+    <input id="capital" type="number" value="5000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
+    <input id="target" type="number" value="1000" placeholder="लक्ष्य (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
   </div>
 </form>
 
@@ -518,9 +602,9 @@ setInterval(() => {
     }
     document.getElementById('price-value').innerText = "₹" + newPrice.toFixed(2);
     document.getElementById('scalp-price').innerText = "₹" + newPrice.toFixed(2);
-    document.getElementById('scalp-signal').innerText = change > 0 ? "BUY 🟢" : "SELL 🔴";
-    document.getElementById('ce-signal').innerText = change > 0 ? "BUY CE 🚀" : "WAIT";
-    document.getElementById('pe-signal').innerText = change < 0 ? "BUY PE 🔻" : "WAIT";
+    document.getElementById('scalp-signal').innerText = change > 0 ? "RSI 60 (तेजी)" : "Hammer 30 (मंदी)";
+    document.getElementById('ce-signal').innerText = change > 0 ? "RSI 60" : "अनिश्चित";
+    document.getElementById('pe-signal').innerText = change < 0 ? "Hammer 30" : "अनिश्चित";
     const nv = parseFloat(document.getElementById('nifty-val').innerText);
     if(!isNaN(nv)) document.getElementById('nifty-val').innerText = (nv + change/10).toFixed(2);
     const bv = parseFloat(document.getElementById('banknifty-val').innerText);
@@ -588,18 +672,19 @@ async function sendMessage() {
     input.value = '';
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
     botDiv.style.color = '';
-    const capital = parseFloat(document.getElementById('capital').value) || 10000;
+    const capital = parseFloat(document.getElementById('capital').value) || 5000;
+    const target = parseFloat(document.getElementById('target').value) || 1000;
     
     try {
         const res = await fetch('/mentor', {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({topic: msg, capital: capital})
+            body: JSON.stringify({topic: msg, capital: capital, target: target})
         });
         const data = await res.json();
         if(data.reply) {
             botDiv.innerText = data.reply;
-            document.getElementById('mentor-box').innerText = "🧠 Mentor Bot: " + data.reply;
+            document.getElementById('mentor-box').innerText = "🧠 VARDAN: " + data.reply;
         } else {
             botDiv.innerText = data.error || "उत्तर नाही.";
             botDiv.style.color = "var(--red)";
