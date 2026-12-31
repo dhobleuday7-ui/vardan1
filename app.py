@@ -102,7 +102,7 @@ def extract_candles_from_base64(image_base64):
 def analyze_image_chart(image_base64):
     closes = extract_candles_from_base64(image_base64)
     if len(closes) < 15:
-        return {"error": "फोटोमधून पुरेसा डेटा काढता आला नाही. कृपया स्पष्ट चार्टचा स्क्रीनशॉट पाठवा."}
+        return {"error": "फोटोमधून पुरेसा डेटा काढता आला नाही."}
     
     prices = np.array(closes, dtype=float)
     
@@ -160,7 +160,6 @@ def analyze_image_chart(image_base64):
     }
 
 def analyze_all_images(images):
-    """सर्व फोटोंवर स्वतंत्रपणे OpenCV विश्लेषण करा"""
     results = []
     for idx, img in enumerate(images):
         analysis = analyze_image_chart(img)
@@ -329,6 +328,7 @@ def get_sentiment():
         return "कमी अनिश्चितता (VIX {:.1f})".format(vix)
     except: return "N/A"
 
+# ==================== 🌟 Combined Verdict (Code Language) ====================
 def combined_verdict(symbol):
     md = get_market_data(symbol)
     price = md['price']
@@ -340,52 +340,51 @@ def combined_verdict(symbol):
     mtf = multi_timeframe_trend(symbol)
     sentiment = get_sentiment()
     
-    combined_score = 0
-    if md['rsi'] < 70: combined_score += 1
-    if md['rsi'] > 30: combined_score -= 1
-    if "बुलिश" in md['macd']: combined_score += 1
-    else: combined_score -= 1
-    if "Bullish Sweep" in sweep: combined_score += 1
-    if "Bearish Sweep" in sweep: combined_score -= 1
-    if "Bullish FVG" in fvg: combined_score += 1
-    if "Bearish FVG" in fvg: combined_score -= 1
-    if fib["fib_618"] != 0 and price > fib["fib_618"]: combined_score += 1
-    if fib["fib_382"] != 0 and price < fib["fib_382"]: combined_score -= 1
-    if mtf.get("1h") == "तेजी": combined_score += 1
-    elif mtf.get("1h") == "मंदी": combined_score -= 1
-    
-    if combined_score >= 3: verdict = "RSI 60 (मजबूत तेजी)"
-    elif combined_score >= 1: verdict = "RSI 60 (सौम्य तेजी)"
-    elif combined_score <= -3: verdict = "Hammer 30 (मजबूत मंदी)"
-    elif combined_score <= -1: verdict = "Hammer 30 (सौम्य मंदी)"
+    # 🌟 कोड भाषा (Code Language)
+    if md['rsi'] <= 30: verdict = "RSI 30 (Full BUY)"
+    elif md['rsi'] <= 60 and "बुलिश" in md['macd']: verdict = "RSI 60 (BUY)"
+    elif md['rsi'] >= 90: verdict = "RSI 90 (Extreme Overbought)"
+    elif md['rsi'] >= 70: verdict = "Hammer 30 (Sell)"
+    elif "बेअरिश" in md['macd'] and md['st'] == "मंदी": verdict = "Hammer 60 (Full SELL)"
+    elif md['rsi'] <= 20: verdict = "Hammer 90 (Extreme Oversold)"
     else: verdict = "अनिश्चित (Wait)"
     
     return {
-        "verdict": verdict, "combined_score": combined_score,
+        "verdict": verdict,
         "fibonacci": fib, "liquidity_sweep": sweep, "fvg": fvg,
         "amd_session": amd, "rsi": md['rsi'], "macd": md['macd'],
         "st": md['st'], "vol": md['vol'], "vwap": md['vwap'],
         "poc": md['poc'], "mtf": mtf, "sentiment": sentiment
     }
 
+# ==================== 🌟 SHORT & FAST Mentor Prompt ====================
 def build_mentor_prompt(topic, market_context, capital=5000, target=500):
-    return f"""तू VARDAN Mentor आहेस. उत्तर **अत्यंत शॉर्ट, थेट आणि मराठीत** दे (कमाल १०० शब्द).
-विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
+    return f"""तू VARDAN Mentor आहेस — जगातील नंबर 1 AI ट्रेडिंग बॉट.
+तुझ्याकडे टॉप 100 पुस्तकांचे ज्ञान, 10 वर्षांचा अनुभव आणि स्वतःची स्ट्रॅटेजी आहे.
 
+बॉसचा विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
 डेटा:
 {market_context}
 
-खालील फॉरमॅटमध्येच उत्तर दे:
-1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
+**कोड भाषा (Code Words) — हेच शब्द वापर:**
+- **RSI 30** = Full BUY ची शक्यता
+- **RSI 60** = BUY ची शक्यता
+- **RSI 90** = Extreme Overbought (नफा बुक करा)
+- **Hammer 30** = Sell ची शक्यता
+- **Hammer 60** = Full SELL ची शक्यता
+- **Hammer 90** = Extreme Oversold (खरेदीची शक्यता)
+
+**उत्तर फॉरमॅट:**
+1. **निकष:** [RSI 30 / RSI 60 / Hammer 30 / Hammer 60 / Hammer 90 / RSI 90 / अनिश्चित]
 2. **ट्रिगर:** ₹[किंमत]
 3. **टार्गेट:** ₹[किंमत]
 4. **स्टॉप-लॉस:** ₹[किंमत]
 5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
-6. **कारण:** [१ ओळीत]
+6. **कारण:** [१ ओळीत - कोणत्या टूल्सने काय सांगितले]
 
 नियम:
-- कधीही 'BUY/SELL' म्हणू नकोस.
-- लांबलचक निबंध नको.
+- कधीही 'BUY/SELL' असा थेट आदेश देऊ नकोस.
+- वरील कोड भाषेतील शब्दच वापर.
 - शेवटी: "हा गुंतवणूक सल्ला नाही."
 """
 
@@ -430,7 +429,6 @@ def mentor():
     price = md['price']
     target_price, stop_loss = calculate_targets(price, md['signal'])
     
-    # 🌟 सर्व फोटोंवर OpenCV विश्लेषण
     image_analyses = analyze_all_images(images) if images else []
     
     market_context = f"""
@@ -481,13 +479,20 @@ def mentor():
 
 {market_context}
 
+**कोड भाषा (Code Words) — हेच शब्द वापर:**
+- **RSI 30** = Full BUY
+- **RSI 60** = BUY
+- **RSI 90** = Extreme Overbought
+- **Hammer 30** = Sell
+- **Hammer 60** = Full SELL
+- **Hammer 90** = Extreme Oversold
+
 तू खालीलप्रमाणे विश्लेषण कर:
 1. प्रत्येक टाइमफ्रेमचा स्वतंत्र ट्रेंड सांग.
 2. Fibonacci, RSI, Sweep, FVG, MACD चा वापर करून प्रत्येकाचा निकष सांग.
-3. सर्व टाइमफ्रेम्स एकत्र करून "Multi-Timeframe Verdict" काढ:
-   - उदा. "1H मंदी, 1D तेजी, 1W तेजी → दीर्घकालीन तेजी, अल्पकालीन सुधारणा"
+3. सर्व टाइमफ्रेम्स एकत्र करून "Multi-Timeframe Verdict" काढ.
 4. खालील फॉरमॅटमध्येच उत्तर दे:
-   1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
+   1. **निकष:** [RSI 30 / RSI 60 / Hammer 30 / Hammer 60 / Hammer 90 / RSI 90 / अनिश्चित]
    2. **ट्रिगर:** ₹[किंमत]
    3. **टार्गेट:** ₹[किंमत]
    4. **स्टॉप-लॉस:** ₹[किंमत]
@@ -513,7 +518,7 @@ def mentor():
         else:
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 120}
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 150}
             }
         
         try:
@@ -573,7 +578,7 @@ def chat():
     models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 120}}
+        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 150}}
         try:
             res = requests.post(url, json=payload, timeout=10)
             if res.status_code == 200:
