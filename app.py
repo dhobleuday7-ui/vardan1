@@ -3,6 +3,9 @@ import yfinance as yf
 import numpy as np
 import random, json, requests, os, time, base64
 from datetime import datetime
+import cv2
+from PIL import Image
+from io import BytesIO
 
 app = Flask(__name__)
 API_KEY = os.getenv('GEMINI_API_KEY')
@@ -39,6 +42,108 @@ def save_memory(mem):
         with open(MEMORY_FILE, 'w') as f: json.dump(mem, f, indent=4)
     except: pass
 
+# ==================== 🌟 Image Analyzer (OpenCV) ====================
+def extract_candles_from_base64(image_base64):
+    try:
+        if not image_base64: return []
+        img_data = base64.b64decode(image_base64)
+        np_arr = np.frombuffer(img_data, np.uint8)
+        img = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
+        if img is None: return []
+        
+        height, width = img.shape[:2]
+        scale = 800 / max(height, width) if max(height, width) > 800 else 1
+        if scale < 1:
+            img = cv2.resize(img, (int(width * scale), int(height * scale)))
+        
+        hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+        
+        green_mask = cv2.inRange(hsv, (35, 50, 50), (85, 255, 255))
+        red_mask1 = cv2.inRange(hsv, (0, 50, 50), (10, 255, 255))
+        red_mask2 = cv2.inRange(hsv, (170, 50, 50), (180, 255, 255))
+        red_mask = red_mask1 + red_mask2
+        
+        green_contours, _ = cv2.findContours(green_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        red_contours, _ = cv2.findContours(red_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        candles = []
+        for cnt in green_contours:
+            x, y, w, h = cv2.boundingRect(cnt)
+            if h > 5 and w > 1:
+                candles.append({"x": x, "high": y, "low": y + h, "close": y, "type": "bullish"})
+        
+        for cnt in red_contours:
+            x, y, w, h = cv2.boundingRect(cnt)
+            if h > 5 and w > 1:
+                candles.append({"x": x, "high": y, "low": y + h, "close": y + h, "type": "bearish"})
+        
+        candles.sort(key=lambda c: c["x"])
+        closes = [c["close"] for c in candles]
+        return closes
+    except:
+        return []
+
+def analyze_image_chart(image_base64):
+    closes = extract_candles_from_base64(image_base64)
+    
+    if len(closes) < 15:
+        return {"error": "फोटोमधून पुरेसा डेटा काढता आला नाही. कृपया स्पष्ट चार्टचा स्क्रीनशॉट पाठवा."}
+    
+    prices = np.array(closes, dtype=float)
+    
+    deltas = np.diff(prices[-15:])
+    up = deltas[deltas > 0].sum() / 14 if (deltas > 0).any() else 0
+    down = -deltas[deltas < 0].sum() / 14 if (deltas < 0).any() else 1
+    rsi = 100 - (100 / (1 + (up/down))) if down != 0 else 100
+    
+    high, low = max(prices[-10:]), min(prices[-10:])
+    diff = high - low
+    fib = {
+        "fib_382": round(high - diff * 0.382, 2) if diff > 0 else 0,
+        "fib_618": round(high - diff * 0.618, 2) if diff > 0 else 0,
+        "fib_ext_1618": round(low + diff * 1.618, 2) if diff > 0 else 0
+    }
+    
+    recent_low, recent_high, last = min(prices[-5:-1]), max(prices[-5:-1]), prices[-1]
+    if last < recent_low and prices[-2] > recent_low: sweep = "Bullish Sweep"
+    elif last > recent_high and prices[-2] < recent_high: sweep = "Bearish Sweep"
+    else: sweep = "No Sweep"
+    
+    if prices[-3] < prices[-1] and prices[-2] > min(prices[-3], prices[-1]): fvg = "Bullish FVG"
+    elif prices[-3] > prices[-1] and prices[-2] < max(prices[-3], prices[-1]): fvg = "Bearish FVG"
+    else: fvg = "No FVG"
+    
+    macd = "बुलिश" if np.mean(prices[-12:]) > np.mean(prices[-26:]) else "बेअरिश"
+    
+    hl2 = (prices + prices) / 2
+    atr = np.mean(np.abs(np.diff(prices[-10:])))
+    upper = hl2[-1] + 3 * atr
+    lower = hl2[-1] - 3 * atr
+    if prices[-1] > upper: st = "तेजी"
+    elif prices[-1] < lower: st = "मंदी"
+    else: st = "अनिश्चित"
+    
+    score = 0
+    if rsi < 30: score += 1
+    elif rsi > 70: score -= 1
+    if macd == "बुलिश": score += 1
+    else: score -= 1
+    if st == "तेजी": score += 1
+    elif st == "मंदी": score -= 1
+    if "Bullish" in sweep or "Bullish" in fvg: score += 1
+    if "Bearish" in sweep or "Bearish" in fvg: score -= 1
+    
+    if score >= 2: verdict = "RSI 60 (तेजीची शक्यता)"
+    elif score <= -2: verdict = "Hammer 30 (मंदीची शक्यता)"
+    else: verdict = "अनिश्चित (Wait)"
+    
+    return {
+        "candles": len(closes), "rsi": round(rsi, 1),
+        "fibonacci": fib, "sweep": sweep, "fvg": fvg,
+        "macd": macd, "supertrend": st, "verdict": verdict,
+        "score": score, "prices": closes[-15:]
+    }
+
 # ==================== 🌟 Market Data ====================
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
@@ -59,7 +164,6 @@ def get_index_data(symbol):
         return str(round(data['Close'].iloc[-1], 2))
     except: return "N/A"
 
-# ==================== 🌟 Multi-Timeframe ====================
 def multi_timeframe_trend(symbol):
     trends = {}
     for period, interval in [("5m","5m"), ("15m","15m"), ("1h","1h")]:
@@ -68,13 +172,10 @@ def multi_timeframe_trend(symbol):
             if not data.empty and len(data) >= 10:
                 prices = data['Close'].values
                 trends[period] = "तेजी" if prices[-1] > prices[-5] else "मंदी"
-            else:
-                trends[period] = "N/A"
-        except:
-            trends[period] = "N/A"
+            else: trends[period] = "N/A"
+        except: trends[period] = "N/A"
     return trends
 
-# ==================== 🌟 VWAP & POC ====================
 def calculate_vwap(prices, volumes):
     try:
         if len(prices) == 0 or np.sum(volumes) == 0: return "N/A"
@@ -88,7 +189,6 @@ def calculate_poc(prices, volumes, bins=10):
         return round((edges[poc_idx] + edges[poc_idx+1]) / 2, 2)
     except: return "N/A"
 
-# ==================== 🌟 Indicators ====================
 def calculate_supertrend(prices, multiplier=3, period=10):
     try:
         hl2 = (prices + prices) / 2
@@ -156,9 +256,9 @@ def calculate_targets(price, signal):
     elif "मंदी" in signal: return round(price * 0.98, 2), round(price * 1.01, 2)
     return price, price
 
-# ==================== 🌟 प्रगत टूल्स ====================
 def calculate_fibonacci(prices):
     try:
+        if len(prices) < 10: return {"fib_382": 0, "fib_618": 0, "fib_ext_1618": 0}
         high, low = max(prices[-10:]), min(prices[-10:])
         diff = high - low
         if diff == 0: return {"fib_382": 0, "fib_618": 0, "fib_ext_1618": 0}
@@ -171,6 +271,7 @@ def calculate_fibonacci(prices):
 
 def detect_liquidity_sweep(prices):
     try:
+        if len(prices) < 5: return "N/A"
         recent_low, recent_high, last = min(prices[-5:-1]), max(prices[-5:-1]), prices[-1]
         if last < recent_low and prices[-2] > recent_low: return "Bullish Sweep"
         elif last > recent_high and prices[-2] < recent_high: return "Bearish Sweep"
@@ -179,6 +280,7 @@ def detect_liquidity_sweep(prices):
 
 def detect_fvg(prices):
     try:
+        if len(prices) < 3: return "N/A"
         if prices[-3] < prices[-1] and prices[-2] > min(prices[-3], prices[-1]): return "Bullish FVG"
         elif prices[-3] > prices[-1] and prices[-2] < max(prices[-3], prices[-1]): return "Bearish FVG"
         return "No FVG"
@@ -196,12 +298,12 @@ def get_sentiment():
         vix_data = yf.Ticker("^INDIAVIX").history(period="1d")
         if vix_data.empty: return "N/A"
         vix = vix_data['Close'].iloc[-1]
+        if np.isnan(vix): return "N/A"
         if vix > 20: return "उच्च अनिश्चितता (VIX {:.1f})".format(vix)
         elif vix > 15: return "मध्यम अनिश्चितता (VIX {:.1f})".format(vix)
         return "कमी अनिश्चितता (VIX {:.1f})".format(vix)
     except: return "N/A"
 
-# ==================== 🌟 Combined Verdict ====================
 def combined_verdict(symbol):
     md = get_market_data(symbol)
     price = md['price']
@@ -241,7 +343,6 @@ def combined_verdict(symbol):
         "poc": md['poc'], "mtf": mtf, "sentiment": sentiment
     }
 
-# ==================== 🌟 SHORT & FAST Mentor Prompt ====================
 def build_mentor_prompt(topic, market_context, capital=5000, target=500):
     return f"""तू VARDAN Mentor आहेस. उत्तर **अत्यंत शॉर्ट, थेट आणि मराठीत** दे (कमाल १०० शब्द).
 विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
@@ -284,9 +385,9 @@ def mentor():
     topic = data.get('topic', '').strip()
     capital = data.get('capital', 5000)
     target = data.get('target', 500)
-    image_base64 = data.get('image')
+    images = data.get('images') or []
     
-    if not topic and not image_base64: return jsonify({"error": "विषय किंवा फोटो सांगा."})
+    if not topic and not images: return jsonify({"error": "विषय किंवा फोटो सांगा."})
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
     mem = load_memory()
@@ -303,6 +404,10 @@ def mentor():
     md = get_market_data(symbol)
     price = md['price']
     target_price, stop_loss = calculate_targets(price, md['signal'])
+    
+    image_analysis = None
+    if images:
+        image_analysis = analyze_image_chart(images[0])
     
     market_context = f"""
     Symbol: {symbol}
@@ -324,17 +429,31 @@ def mentor():
     Stop-Loss: ₹{stop_loss}
     """
     
-    if image_base64:
-        prompt = f"""तू VARDAN Mentor आहेस. हा एक ट्रेडिंग चार्ट/ब्रोकर ॲपचा स्क्रीनशॉट आहे.
-फोटोमधील सर्व आकडे, चार्ट पॅटर्न, RSI, MACD, सपोर्ट/रेझिस्टन्स, ऑप्शन स्ट्राइक, OI, प्रीमियम वाच.
+    if image_analysis and "error" not in image_analysis:
+        market_context += f"""
+        Image Analysis (फोटोमधून स्वतः काढलेला डेटा):
+        - Candles: {image_analysis['candles']}
+        - RSI: {image_analysis['rsi']}
+        - Fibonacci: {image_analysis['fibonacci']}
+        - Sweep: {image_analysis['sweep']}
+        - FVG: {image_analysis['fvg']}
+        - MACD: {image_analysis['macd']}
+        - SuperTrend: {image_analysis['supertrend']}
+        - Verdict: {image_analysis['verdict']}
+        """
+    
+    if images:
+        prompt = f"""तू VARDAN Mentor आहेस. हे {len(images)} वेगवेगळ्या टाइमफ्रेमचे चार्ट स्क्रीनशॉट आहेत (उदा. 1H, 1D, 1W, 1M).
+प्रत्येक फोटोमधील आकडे, चार्ट पॅटर्न, RSI, MACD, SuperTrend, Volume, सपोर्ट/रेझिस्टन्स वाच.
+{market_context}
 बॉसचे भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
-खालील फॉरमॅटमध्ये उत्तर दे:
+सर्व टूल्स एकत्र करून Multi-Timeframe विश्लेषण कर आणि खालील फॉरमॅटमध्ये उत्तर दे:
 1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
 2. **ट्रिगर:** ₹[किंमत]
 3. **टार्गेट:** ₹[किंमत]
 4. **स्टॉप-लॉस:** ₹[किंमत]
 5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
-6. **कारण:** [१ ओळीत]
+6. **कारण:** [१-२ ओळींत - कोणत्या टाइमफ्रेमवर काय दिसतं]
 कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
 """
     else:
@@ -344,15 +463,13 @@ def mentor():
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
         
-        if image_base64:
+        if images:
+            parts = [{"text": prompt}]
+            for img in images:
+                parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img}})
             payload = {
-                "contents": [{
-                    "parts": [
-                        {"text": prompt},
-                        {"inline_data": {"mime_type": "image/jpeg", "data": image_base64}}
-                    ]
-                }],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 200}
+                "contents": [{"parts": parts}],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 250}
             }
         else:
             payload = {
@@ -361,21 +478,20 @@ def mentor():
             }
         
         try:
-            res = requests.post(url, json=payload, timeout=20)
+            res = requests.post(url, json=payload, timeout=25)
             if res.status_code == 200:
                 d = res.json()
                 parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
                 if parts and 'text' in parts[0]:
                     raw_reply = parts[0]['text']
                     final_reply = guardian_verify(topic or "image", raw_reply, mem)
-                    return jsonify({"reply": final_reply, "topic": topic})
+                    return jsonify({"reply": final_reply, "topic": topic, "image_analysis": image_analysis})
             elif res.status_code == 503:
                 continue
         except:
             continue
     return jsonify({"error": "AI व्यस्त आहे. पुन्हा प्रयत्न करा."})
 
-# ==================== 🌟 Top Stocks ====================
 def get_top_10():
     results = []
     mem = load_memory()
@@ -396,7 +512,6 @@ def get_top_10():
         save_memory(mem)
     return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "अनिश्चित", "chart_data": [2500]*10}]
 
-# ==================== 🌟 Daily Self-Improvement ====================
 def daily_self_improvement():
     mem = load_memory()
     today = datetime.now().strftime('%Y-%m-%d')
@@ -411,7 +526,6 @@ def daily_self_improvement():
         mem['daily_learning'] = mem['daily_learning'][-7:]
         save_memory(mem)
 
-# ==================== 🌟 Routes ====================
 @app.route('/chat', methods=['POST'])
 def chat():
     data = request.get_json()
@@ -479,7 +593,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Vision + Pro Mode</title>
+<title>VARDAN 2.0 | Multi-Chart Vision</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -550,7 +664,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Vision + Pro Mode | Self-Learning</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Multi-Chart Vision | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -594,14 +708,14 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="chat-card">
-      <h3>💬 VARDAN Vision Mentor</h3>
+      <h3>💬 VARDAN Vision Mentor (Multi-Image)</h3>
       <div id="log">
-        <div class="m a">Hello Boss! 👋 मी VARDAN. तुम्ही विषय टाकू शकता किंवा चार्टचा स्क्रीनशॉट पाठवू शकता. मी फोटो वाचून विश्लेषण देतो.</div>
+        <div class="m a">Hello Boss! 👋 मी VARDAN. तुम्ही एकाच वेळी ४-५ चार्टचे स्क्रीनशॉट (1H, 1D, 1W, 1M) पाठवू शकता. मी सर्व फोटो वाचून Multi-Timeframe विश्लेषण देतो.</div>
       </div>
     </div>
 
     <div class="mentor-box" id="mentor-box">
-        🧠 <b>VARDAN:</b> तुमच्या विषयावर किंवा फोटोवर विश्लेषण येथे दिसेल.
+        🧠 <b>VARDAN:</b> तुमच्या फोटोंवर विश्लेषण येथे दिसेल.
     </div>
 
     <div class="top-list">
@@ -654,7 +768,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     <button type="button" class="go" id="send-btn">➤</button>
   </div>
   <div style="display:flex;gap:8px;margin-top:5px">
-    <input type="file" id="imageInput" accept="image/*" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:6px;font-size:12px">
+    <input type="file" id="imageInput" accept="image/*" multiple style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:6px;font-size:12px">
   </div>
   <div style="display:flex;gap:8px">
     <input id="capital" type="number" value="5000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
@@ -754,25 +868,26 @@ function addMessage(role, text) {
 
 async function sendMessage() {
     const msg = input.value.trim();
-    const imageFile = document.getElementById('imageInput').files[0];
+    const imageFiles = document.getElementById('imageInput').files;
     
-    if (!msg && !imageFile) return;
+    if (!msg && imageFiles.length === 0) return;
     
-    let base64Image = null;
-    if (imageFile) {
-        base64Image = await new Promise((resolve) => {
+    let base64Images = [];
+    for (let i = 0; i < imageFiles.length; i++) {
+        const b64 = await new Promise((resolve) => {
             const reader = new FileReader();
             reader.onload = () => resolve(reader.result.split(',')[1]);
-            reader.readAsDataURL(imageFile);
+            reader.readAsDataURL(imageFiles[i]);
         });
+        base64Images.push(b64);
     }
     
     if(msg) addMessage('user', msg);
-    if(imageFile) addMessage('user', '📷 [फोटो पाठवला]');
+    if(imageFiles.length > 0) addMessage('user', `📷 [${imageFiles.length} फोटो पाठवले]`);
     input.value = '';
     document.getElementById('imageInput').value = '';
     
-    const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
+    const botDiv = addMessage('bot', 'फोटो वाचतोय...');
     botDiv.style.color = '';
     const capital = parseFloat(document.getElementById('capital').value) || 5000;
     const target = parseFloat(document.getElementById('target').value) || 500;
@@ -785,7 +900,7 @@ async function sendMessage() {
                 topic: msg || "फोटो विश्लेषण",
                 capital: capital,
                 target: target,
-                image: base64Image
+                images: base64Images
             })
         });
         const data = await res.json();
