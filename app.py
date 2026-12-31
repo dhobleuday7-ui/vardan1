@@ -11,6 +11,25 @@ app = Flask(__name__)
 API_KEY = os.getenv('GEMINI_API_KEY')
 MEMORY_FILE = 'trade_memory.json'
 
+# ==================== 🌟 Top 100 Books Knowledge ====================
+MENTOR_KNOWLEDGE = """
+ट्रेडिंगचे सुवर्ण नियम (Top 100 Books):
+- Trading in the Zone (Mark Douglas): भावनांवर नियंत्रण.
+- Jesse Livermore: नफा वाढू द्या, तोटा लवकर कापा.
+- Van K. Tharp: 1-2% पेक्षा जास्त रिस्क नको.
+- Trend is your friend: मार्केटच्या ट्रेंडसोबतच ट्रेड करा.
+- Risk/Reward किमान 1:2.
+- Stop-Loss शिवाय ट्रेड नको.
+- Revenge Trading टाळा.
+- स्कॅल्पिंग: RSI + Volume.
+- ऑप्शन: Theta Decay लक्षात घ्या.
+- Trading Journal ठेवा.
+- Multi-Timeframe Analysis: 1H, 1D, 1W, 1M एकत्र पहा.
+- Fibonacci, Liquidity Sweep, FVG, AMD ही ICT टूल्स.
+- VWAP आणि Volume Profile (POC) संस्थात्मक स्तर.
+- INDIA VIX वरून बाजाराची भावना.
+"""
+
 # ==================== 🌟 Cache ====================
 CACHE = {}
 CACHE_TIME = {}
@@ -57,7 +76,6 @@ def extract_candles_from_base64(image_base64):
             img = cv2.resize(img, (int(width * scale), int(height * scale)))
         
         hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-        
         green_mask = cv2.inRange(hsv, (35, 50, 50), (85, 255, 255))
         red_mask1 = cv2.inRange(hsv, (0, 50, 50), (10, 255, 255))
         red_mask2 = cv2.inRange(hsv, (170, 50, 50), (180, 255, 255))
@@ -71,21 +89,18 @@ def extract_candles_from_base64(image_base64):
             x, y, w, h = cv2.boundingRect(cnt)
             if h > 5 and w > 1:
                 candles.append({"x": x, "high": y, "low": y + h, "close": y, "type": "bullish"})
-        
         for cnt in red_contours:
             x, y, w, h = cv2.boundingRect(cnt)
             if h > 5 and w > 1:
                 candles.append({"x": x, "high": y, "low": y + h, "close": y + h, "type": "bearish"})
         
         candles.sort(key=lambda c: c["x"])
-        closes = [c["close"] for c in candles]
-        return closes
+        return [c["close"] for c in candles]
     except:
         return []
 
 def analyze_image_chart(image_base64):
     closes = extract_candles_from_base64(image_base64)
-    
     if len(closes) < 15:
         return {"error": "फोटोमधून पुरेसा डेटा काढता आला नाही. कृपया स्पष्ट चार्टचा स्क्रीनशॉट पाठवा."}
     
@@ -143,6 +158,16 @@ def analyze_image_chart(image_base64):
         "macd": macd, "supertrend": st, "verdict": verdict,
         "score": score, "prices": closes[-15:]
     }
+
+def analyze_all_images(images):
+    """सर्व फोटोंवर स्वतंत्रपणे OpenCV विश्लेषण करा"""
+    results = []
+    for idx, img in enumerate(images):
+        analysis = analyze_image_chart(img)
+        if "error" not in analysis:
+            analysis["image_index"] = idx + 1
+            results.append(analysis)
+    return results
 
 # ==================== 🌟 Market Data ====================
 INDIAN_STOCKS = {
@@ -405,15 +430,14 @@ def mentor():
     price = md['price']
     target_price, stop_loss = calculate_targets(price, md['signal'])
     
-    image_analysis = None
-    if images:
-        image_analysis = analyze_image_chart(images[0])
+    # 🌟 सर्व फोटोंवर OpenCV विश्लेषण
+    image_analyses = analyze_all_images(images) if images else []
     
     market_context = f"""
     Symbol: {symbol}
     Live Price: ₹{price}
     Verdict: {combined['verdict']}
-    Multi-Timeframe: {combined['mtf']}
+    Multi-Timeframe (yfinance): {combined['mtf']}
     Fibonacci: {combined['fibonacci']}
     Sweep: {combined['liquidity_sweep']}
     FVG: {combined['fvg']}
@@ -429,32 +453,47 @@ def mentor():
     Stop-Loss: ₹{stop_loss}
     """
     
-    if image_analysis and "error" not in image_analysis:
-        market_context += f"""
-        Image Analysis (फोटोमधून स्वतः काढलेला डेटा):
-        - Candles: {image_analysis['candles']}
-        - RSI: {image_analysis['rsi']}
-        - Fibonacci: {image_analysis['fibonacci']}
-        - Sweep: {image_analysis['sweep']}
-        - FVG: {image_analysis['fvg']}
-        - MACD: {image_analysis['macd']}
-        - SuperTrend: {image_analysis['supertrend']}
-        - Verdict: {image_analysis['verdict']}
-        """
+    if image_analyses:
+        market_context += "\n\n📊 Image Analyses (OpenCV):\n"
+        for a in image_analyses:
+            market_context += f"""
+    Image {a['image_index']}:
+    - Candles: {a['candles']}
+    - RSI: {a['rsi']}
+    - Fibonacci: {a['fibonacci']}
+    - Sweep: {a['sweep']}
+    - FVG: {a['fvg']}
+    - MACD: {a['macd']}
+    - SuperTrend: {a['supertrend']}
+    - Verdict: {a['verdict']}
+    """
     
     if images:
-        prompt = f"""तू VARDAN Mentor आहेस. हे {len(images)} वेगवेगळ्या टाइमफ्रेमचे चार्ट स्क्रीनशॉट आहेत (उदा. 1H, 1D, 1W, 1M).
-प्रत्येक फोटोमधील आकडे, चार्ट पॅटर्न, RSI, MACD, SuperTrend, Volume, सपोर्ट/रेझिस्टन्स वाच.
+        prompt = f"""तू VARDAN Mentor आहेस, जगातील सर्वोत्तम ट्रेडिंग विश्लेषक.
+{MENTOR_KNOWLEDGE}
+
+बॉसने {len(images)} चार्टचे स्क्रीनशॉट दिले आहेत, क्रमाने:
+- Image 1: 1-Hour चार्ट
+- Image 2: 1-Day चार्ट
+- Image 3: 1-Week चार्ट
+- Image 4: 1-Month चार्ट
+(जर कमी/जास्त असतील, तर त्यांचा क्रम तसाच विचारात घे.)
+
 {market_context}
-बॉसचे भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
-सर्व टूल्स एकत्र करून Multi-Timeframe विश्लेषण कर आणि खालील फॉरमॅटमध्ये उत्तर दे:
-1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
-2. **ट्रिगर:** ₹[किंमत]
-3. **टार्गेट:** ₹[किंमत]
-4. **स्टॉप-लॉस:** ₹[किंमत]
-5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
-6. **कारण:** [१-२ ओळींत - कोणत्या टाइमफ्रेमवर काय दिसतं]
-कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
+
+तू खालीलप्रमाणे विश्लेषण कर:
+1. प्रत्येक टाइमफ्रेमचा स्वतंत्र ट्रेंड सांग.
+2. Fibonacci, RSI, Sweep, FVG, MACD चा वापर करून प्रत्येकाचा निकष सांग.
+3. सर्व टाइमफ्रेम्स एकत्र करून "Multi-Timeframe Verdict" काढ:
+   - उदा. "1H मंदी, 1D तेजी, 1W तेजी → दीर्घकालीन तेजी, अल्पकालीन सुधारणा"
+4. खालील फॉरमॅटमध्येच उत्तर दे:
+   1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
+   2. **ट्रिगर:** ₹[किंमत]
+   3. **टार्गेट:** ₹[किंमत]
+   4. **स्टॉप-लॉस:** ₹[किंमत]
+   5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
+   6. **कारण:** [१-२ ओळींत - कोणत्या टाइमफ्रेमवर काय दिसतं]
+   कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
 """
     else:
         prompt = build_mentor_prompt(topic, market_context, capital, target)
@@ -469,7 +508,7 @@ def mentor():
                 parts.append({"inline_data": {"mime_type": "image/jpeg", "data": img}})
             payload = {
                 "contents": [{"parts": parts}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 250}
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 350}
             }
         else:
             payload = {
@@ -478,14 +517,14 @@ def mentor():
             }
         
         try:
-            res = requests.post(url, json=payload, timeout=25)
+            res = requests.post(url, json=payload, timeout=30)
             if res.status_code == 200:
                 d = res.json()
                 parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
                 if parts and 'text' in parts[0]:
                     raw_reply = parts[0]['text']
                     final_reply = guardian_verify(topic or "image", raw_reply, mem)
-                    return jsonify({"reply": final_reply, "topic": topic, "image_analysis": image_analysis})
+                    return jsonify({"reply": final_reply, "topic": topic, "image_analyses": image_analyses})
             elif res.status_code == 503:
                 continue
         except:
@@ -883,7 +922,7 @@ async function sendMessage() {
     }
     
     if(msg) addMessage('user', msg);
-    if(imageFiles.length > 0) addMessage('user', `📷 [${imageFiles.length} फोटो पाठवले]`);
+    if(imageFiles.length > 0) addMessage('user', `📷 [${imageFiles.length} फोटो पाठवले: 1H, 1D, 1W, 1M]`);
     input.value = '';
     document.getElementById('imageInput').value = '';
     
