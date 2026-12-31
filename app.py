@@ -1,7 +1,7 @@
 from flask import Flask, render_template_string, request, jsonify
 import yfinance as yf
 import numpy as np
-import random, json, requests, os, time
+import random, json, requests, os, time, base64
 from datetime import datetime
 
 app = Flask(__name__)
@@ -59,7 +59,7 @@ def get_index_data(symbol):
         return str(round(data['Close'].iloc[-1], 2))
     except: return "N/A"
 
-# ==================== 🌟 Multi-Timeframe Analysis ====================
+# ==================== 🌟 Multi-Timeframe ====================
 def multi_timeframe_trend(symbol):
     trends = {}
     for period, interval in [("5m","5m"), ("15m","15m"), ("1h","1h")]:
@@ -126,19 +126,16 @@ def fetch_market_data(symbol):
         vol = calculate_volume(volumes)
         vwap = calculate_vwap(prices[-20:], volumes[-20:])
         poc = calculate_poc(prices[-20:], volumes[-20:])
-        
         score = ((1 if momentum > 0 else -1) +
                  (1 if rsi < 30 else (-1 if rsi > 70 else 0)) +
                  (1 if st == "तेजी" else (-1 if st == "मंदी" else 0)) +
                  (1 if macd == "बुलिश" else -1) +
                  (1 if vol == "उच्च" else 0))
-        
         if score >= 2: signal, signal_class = "RSI 60 (तेजीची शक्यता)", "buy-signal"
         elif score == 1: signal, signal_class = "सौम्य तेजी", "buy-signal"
         elif score <= -2: signal, signal_class = "Hammer 30 (मंदीची शक्यता)", "sell-signal"
         elif score == -1: signal, signal_class = "सौम्य मंदी", "sell-signal"
         else: signal, signal_class = "अनिश्चित (Wait)", "wait-signal"
-        
         return {
             "price": current_price, "score": score, "signal": signal,
             "signal_class": signal_class, "rsi": round(rsi,1), "st": st,
@@ -287,17 +284,20 @@ def mentor():
     topic = data.get('topic', '').strip()
     capital = data.get('capital', 5000)
     target = data.get('target', 500)
-    if not topic: return jsonify({"error": "विषय सांगा."})
+    image_base64 = data.get('image')
+    
+    if not topic and not image_base64: return jsonify({"error": "विषय किंवा फोटो सांगा."})
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
     mem = load_memory()
     symbol = 'RELIANCE.NS'
-    if 'gold' in topic.lower() or 'गोल्ड' in topic.lower(): symbol = 'GOLDBEES.NS'
-    elif 'tcs' in topic.lower(): symbol = 'TCS.NS'
-    elif 'hdfc' in topic.lower(): symbol = 'HDFCBANK.NS'
-    elif 'sbi' in topic.lower(): symbol = 'SBIN.NS'
-    elif 'infosys' in topic.lower() or 'infy' in topic.lower(): symbol = 'INFY.NS'
-    elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
+    if topic:
+        if 'gold' in topic.lower() or 'गोल्ड' in topic.lower(): symbol = 'GOLDBEES.NS'
+        elif 'tcs' in topic.lower(): symbol = 'TCS.NS'
+        elif 'hdfc' in topic.lower(): symbol = 'HDFCBANK.NS'
+        elif 'sbi' in topic.lower(): symbol = 'SBIN.NS'
+        elif 'infosys' in topic.lower() or 'infy' in topic.lower(): symbol = 'INFY.NS'
+        elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
     
     combined = combined_verdict(symbol)
     md = get_market_data(symbol)
@@ -324,19 +324,50 @@ def mentor():
     Stop-Loss: ₹{stop_loss}
     """
     
-    prompt = build_mentor_prompt(topic, market_context, capital, target)
-    models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
+    if image_base64:
+        prompt = f"""तू VARDAN Mentor आहेस. हा एक ट्रेडिंग चार्ट/ब्रोकर ॲपचा स्क्रीनशॉट आहे.
+फोटोमधील सर्व आकडे, चार्ट पॅटर्न, RSI, MACD, सपोर्ट/रेझिस्टन्स, ऑप्शन स्ट्राइक, OI, प्रीमियम वाच.
+बॉसचे भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
+खालील फॉरमॅटमध्ये उत्तर दे:
+1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
+2. **ट्रिगर:** ₹[किंमत]
+3. **टार्गेट:** ₹[किंमत]
+4. **स्टॉप-लॉस:** ₹[किंमत]
+5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
+6. **कारण:** [१ ओळीत]
+कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
+"""
+    else:
+        prompt = build_mentor_prompt(topic, market_context, capital, target)
+    
+    models = ["gemini-1.5-flash", "gemini-2.0-flash", "gemini-3.5-flash-lite"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 120}}
+        
+        if image_base64:
+            payload = {
+                "contents": [{
+                    "parts": [
+                        {"text": prompt},
+                        {"inline_data": {"mime_type": "image/jpeg", "data": image_base64}}
+                    ]
+                }],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 200}
+            }
+        else:
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 120}
+            }
+        
         try:
-            res = requests.post(url, json=payload, timeout=10)
+            res = requests.post(url, json=payload, timeout=20)
             if res.status_code == 200:
                 d = res.json()
                 parts = d.get('candidates', [{}])[0].get('content', {}).get('parts', [])
                 if parts and 'text' in parts[0]:
                     raw_reply = parts[0]['text']
-                    final_reply = guardian_verify(topic, raw_reply, mem)
+                    final_reply = guardian_verify(topic or "image", raw_reply, mem)
                     return jsonify({"reply": final_reply, "topic": topic})
             elif res.status_code == 503:
                 continue
@@ -448,7 +479,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Pro Mode</title>
+<title>VARDAN 2.0 | Vision + Pro Mode</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -519,7 +550,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Pro Mode | Self-Learning</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Vision + Pro Mode | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -563,14 +594,14 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="chat-card">
-      <h3>💬 VARDAN Pro Mentor</h3>
+      <h3>💬 VARDAN Vision Mentor</h3>
       <div id="log">
-        <div class="m a">Hello Boss! 👋 मी VARDAN. विषय विचारा (उदा. Gold, RSI, Reliance) — मी झटपट ६ मुद्द्यांचा प्लॅन देतो: निकष, ट्रिगर, टार्गेट, SL, पोझिशन साइज.</div>
+        <div class="m a">Hello Boss! 👋 मी VARDAN. तुम्ही विषय टाकू शकता किंवा चार्टचा स्क्रीनशॉट पाठवू शकता. मी फोटो वाचून विश्लेषण देतो.</div>
       </div>
     </div>
 
     <div class="mentor-box" id="mentor-box">
-        🧠 <b>VARDAN:</b> तुमच्या विषयावर झटपट प्लॅन येथे दिसेल.
+        🧠 <b>VARDAN:</b> तुमच्या विषयावर किंवा फोटोवर विश्लेषण येथे दिसेल.
     </div>
 
     <div class="top-list">
@@ -621,6 +652,9 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   <div class="chat-row">
     <textarea id="in" rows="1" placeholder="विषय (उदा. Gold, RSI)..."></textarea>
     <button type="button" class="go" id="send-btn">➤</button>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:5px">
+    <input type="file" id="imageInput" accept="image/*" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:6px;font-size:12px">
   </div>
   <div style="display:flex;gap:8px">
     <input id="capital" type="number" value="5000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
@@ -720,10 +754,24 @@ function addMessage(role, text) {
 
 async function sendMessage() {
     const msg = input.value.trim();
-    if (!msg) return;
-    if(msg.toLowerCase().includes('scalp') || msg.includes('स्कॅल्पिंग')) switchDept('scalping');
-    addMessage('user', msg);
+    const imageFile = document.getElementById('imageInput').files[0];
+    
+    if (!msg && !imageFile) return;
+    
+    let base64Image = null;
+    if (imageFile) {
+        base64Image = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.readAsDataURL(imageFile);
+        });
+    }
+    
+    if(msg) addMessage('user', msg);
+    if(imageFile) addMessage('user', '📷 [फोटो पाठवला]');
     input.value = '';
+    document.getElementById('imageInput').value = '';
+    
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
     botDiv.style.color = '';
     const capital = parseFloat(document.getElementById('capital').value) || 5000;
@@ -733,7 +781,12 @@ async function sendMessage() {
         const res = await fetch('/mentor', {
             method: 'POST',
             headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({topic: msg, capital: capital, target: target})
+            body: JSON.stringify({
+                topic: msg || "फोटो विश्लेषण",
+                capital: capital,
+                target: target,
+                image: base64Image
+            })
         });
         const data = await res.json();
         if(data.reply) {
