@@ -30,7 +30,7 @@ def load_memory():
     return {
         "total_challenges": 0, "successful_challenges": 0,
         "challenge_notes": [], "mentor_memory": {}, "guardian_log": [],
-        "daily_goal": "₹५,००० भांडवलावर ₹१,००० कमावण्याचे आव्हान!",
+        "daily_goal": "₹५,००० भांडवलावर ₹५०० कमावण्याचे आव्हान!",
         "daily_learning": [], "win_count": 0, "loss_count": 0
     }
 
@@ -59,6 +59,36 @@ def get_index_data(symbol):
         return str(round(data['Close'].iloc[-1], 2))
     except: return "N/A"
 
+# ==================== 🌟 Multi-Timeframe Analysis ====================
+def multi_timeframe_trend(symbol):
+    trends = {}
+    for period, interval in [("5m","5m"), ("15m","15m"), ("1h","1h")]:
+        try:
+            data = yf.Ticker(symbol).history(period="1d", interval=interval)
+            if not data.empty and len(data) >= 10:
+                prices = data['Close'].values
+                trends[period] = "तेजी" if prices[-1] > prices[-5] else "मंदी"
+            else:
+                trends[period] = "N/A"
+        except:
+            trends[period] = "N/A"
+    return trends
+
+# ==================== 🌟 VWAP & POC ====================
+def calculate_vwap(prices, volumes):
+    try:
+        if len(prices) == 0 or np.sum(volumes) == 0: return "N/A"
+        return round(np.sum(prices * volumes) / np.sum(volumes), 2)
+    except: return "N/A"
+
+def calculate_poc(prices, volumes, bins=10):
+    try:
+        hist, edges = np.histogram(prices, bins=bins, weights=volumes)
+        poc_idx = np.argmax(hist)
+        return round((edges[poc_idx] + edges[poc_idx+1]) / 2, 2)
+    except: return "N/A"
+
+# ==================== 🌟 Indicators ====================
 def calculate_supertrend(prices, multiplier=3, period=10):
     try:
         hl2 = (prices + prices) / 2
@@ -83,8 +113,7 @@ def calculate_volume(volumes):
 def fetch_market_data(symbol):
     try:
         data = yf.Ticker(symbol).history(period="5d", interval="1h")
-        if data.empty or len(data) < 20:
-            return None
+        if data.empty or len(data) < 20: return None
         prices, volumes = data['Close'].values, data['Volume'].values
         current_price = round(prices[-1], 2)
         momentum = prices[-1] - prices[-5]
@@ -95,24 +124,34 @@ def fetch_market_data(symbol):
         st = calculate_supertrend(prices)
         macd = calculate_macd(prices)
         vol = calculate_volume(volumes)
+        vwap = calculate_vwap(prices[-20:], volumes[-20:])
+        poc = calculate_poc(prices[-20:], volumes[-20:])
+        
         score = ((1 if momentum > 0 else -1) +
                  (1 if rsi < 30 else (-1 if rsi > 70 else 0)) +
                  (1 if st == "तेजी" else (-1 if st == "मंदी" else 0)) +
                  (1 if macd == "बुलिश" else -1) +
                  (1 if vol == "उच्च" else 0))
+        
         if score >= 2: signal, signal_class = "RSI 60 (तेजीची शक्यता)", "buy-signal"
         elif score == 1: signal, signal_class = "सौम्य तेजी", "buy-signal"
         elif score <= -2: signal, signal_class = "Hammer 30 (मंदीची शक्यता)", "sell-signal"
         elif score == -1: signal, signal_class = "सौम्य मंदी", "sell-signal"
         else: signal, signal_class = "अनिश्चित (Wait)", "wait-signal"
-        return current_price, score, signal, signal_class, round(rsi,1), st, macd, vol, [round(p, 2) for p in prices[-15:]]
-    except:
-        return None
+        
+        return {
+            "price": current_price, "score": score, "signal": signal,
+            "signal_class": signal_class, "rsi": round(rsi,1), "st": st,
+            "macd": macd, "vol": vol, "vwap": vwap, "poc": poc,
+            "chart_data": [round(p, 2) for p in prices[-15:]]
+        }
+    except: return None
 
 def get_market_data(symbol):
     data = get_cached(f"md_{symbol}", lambda: fetch_market_data(symbol), ttl=300)
     if data is None:
-        return 100.0, 0, "ERROR ⚠️", "wait-signal", 50.0, "N/A", "N/A", "N/A", [100.0]*10
+        return {"price": 100.0, "score": 0, "signal": "ERROR ⚠️", "signal_class": "wait-signal",
+                "rsi": 50.0, "st": "N/A", "macd": "N/A", "vol": "N/A", "vwap": "N/A", "poc": "N/A", "chart_data": [100.0]*10}
     return data
 
 def calculate_targets(price, signal):
@@ -155,18 +194,32 @@ def detect_amd_session():
     elif 12 <= hour < 20: return "NY Distribution"
     return "Post-Market"
 
+def get_sentiment():
+    try:
+        vix_data = yf.Ticker("^INDIAVIX").history(period="1d")
+        if vix_data.empty: return "N/A"
+        vix = vix_data['Close'].iloc[-1]
+        if vix > 20: return "उच्च अनिश्चितता (VIX {:.1f})".format(vix)
+        elif vix > 15: return "मध्यम अनिश्चितता (VIX {:.1f})".format(vix)
+        return "कमी अनिश्चितता (VIX {:.1f})".format(vix)
+    except: return "N/A"
+
 # ==================== 🌟 Combined Verdict ====================
 def combined_verdict(symbol):
-    price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
+    md = get_market_data(symbol)
+    price = md['price']
+    chart_data = md['chart_data']
     fib = calculate_fibonacci(chart_data)
     sweep = detect_liquidity_sweep(chart_data)
     fvg = detect_fvg(chart_data)
     amd = detect_amd_session()
+    mtf = multi_timeframe_trend(symbol)
+    sentiment = get_sentiment()
     
     combined_score = 0
-    if rsi < 70: combined_score += 1
-    if rsi > 30: combined_score -= 1
-    if "बुलिश" in macd: combined_score += 1
+    if md['rsi'] < 70: combined_score += 1
+    if md['rsi'] > 30: combined_score -= 1
+    if "बुलिश" in md['macd']: combined_score += 1
     else: combined_score -= 1
     if "Bullish Sweep" in sweep: combined_score += 1
     if "Bearish Sweep" in sweep: combined_score -= 1
@@ -174,6 +227,8 @@ def combined_verdict(symbol):
     if "Bearish FVG" in fvg: combined_score -= 1
     if fib["fib_618"] != 0 and price > fib["fib_618"]: combined_score += 1
     if fib["fib_382"] != 0 and price < fib["fib_382"]: combined_score -= 1
+    if mtf.get("1h") == "तेजी": combined_score += 1
+    elif mtf.get("1h") == "मंदी": combined_score -= 1
     
     if combined_score >= 3: verdict = "RSI 60 (मजबूत तेजी)"
     elif combined_score >= 1: verdict = "RSI 60 (सौम्य तेजी)"
@@ -184,18 +239,20 @@ def combined_verdict(symbol):
     return {
         "verdict": verdict, "combined_score": combined_score,
         "fibonacci": fib, "liquidity_sweep": sweep, "fvg": fvg,
-        "amd_session": amd, "rsi": rsi, "macd": macd, "st": st, "vol": vol
+        "amd_session": amd, "rsi": md['rsi'], "macd": md['macd'],
+        "st": md['st'], "vol": md['vol'], "vwap": md['vwap'],
+        "poc": md['poc'], "mtf": mtf, "sentiment": sentiment
     }
 
 # ==================== 🌟 SHORT & FAST Mentor Prompt ====================
-def build_mentor_prompt(topic, market_context, capital=5000, target=1000):
-    return f"""तू VARDAN Mentor आहेस. उत्तर **अत्यंत शॉर्ट, थेट आणि मराठीत** दे (कमाल ८० शब्द).
+def build_mentor_prompt(topic, market_context, capital=5000, target=500):
+    return f"""तू VARDAN Mentor आहेस. उत्तर **अत्यंत शॉर्ट, थेट आणि मराठीत** दे (कमाल १०० शब्द).
 विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
 
 डेटा:
 {market_context}
 
-खालील फॉरमॅटमध्येच उत्तर दे (हेच शब्द वापर):
+खालील फॉरमॅटमध्येच उत्तर दे:
 1. **निकष:** [RSI 60 / Hammer 30 / अनिश्चित]
 2. **ट्रिगर:** ₹[किंमत]
 3. **टार्गेट:** ₹[किंमत]
@@ -205,7 +262,7 @@ def build_mentor_prompt(topic, market_context, capital=5000, target=1000):
 
 नियम:
 - कधीही 'BUY/SELL' म्हणू नकोस.
-- लांबलचक निबंध नको. फक्त वरील ६ मुद्दे.
+- लांबलचक निबंध नको.
 - शेवटी: "हा गुंतवणूक सल्ला नाही."
 """
 
@@ -229,7 +286,7 @@ def mentor():
     data = request.get_json()
     topic = data.get('topic', '').strip()
     capital = data.get('capital', 5000)
-    target = data.get('target', 1000)
+    target = data.get('target', 500)
     if not topic: return jsonify({"error": "विषय सांगा."})
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
@@ -243,13 +300,15 @@ def mentor():
     elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
     
     combined = combined_verdict(symbol)
-    price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
-    target_price, stop_loss = calculate_targets(price, signal)
+    md = get_market_data(symbol)
+    price = md['price']
+    target_price, stop_loss = calculate_targets(price, md['signal'])
     
     market_context = f"""
     Symbol: {symbol}
     Live Price: ₹{price}
     Verdict: {combined['verdict']}
+    Multi-Timeframe: {combined['mtf']}
     Fibonacci: {combined['fibonacci']}
     Sweep: {combined['liquidity_sweep']}
     FVG: {combined['fvg']}
@@ -258,6 +317,9 @@ def mentor():
     MACD: {combined['macd']}
     SuperTrend: {combined['st']}
     Volume: {combined['vol']}
+    VWAP: {combined['vwap']}
+    POC: {combined['poc']}
+    Sentiment: {combined['sentiment']}
     Target: ₹{target_price}
     Stop-Loss: ₹{stop_loss}
     """
@@ -266,7 +328,7 @@ def mentor():
     models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 100}}
+        payload = {"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {"temperature": 0.2, "maxOutputTokens": 120}}
         try:
             res = requests.post(url, json=payload, timeout=10)
             if res.status_code == 200:
@@ -287,9 +349,9 @@ def get_top_10():
     results = []
     mem = load_memory()
     for sym, name in INDIAN_STOCKS.items():
-        price, score, signal, sig_class, rsi, st, macd, vol, chart_data = get_market_data(sym)
-        if price > 0:
-            results.append({"symbol": sym, "name": name, "price": price, "score": score, "signal": signal, "rsi": rsi, "macd": macd, "vol": vol, "chart_data": chart_data})
+        md = get_market_data(sym)
+        if md['price'] > 0:
+            results.append({"symbol": sym, "name": name, "price": md['price'], "score": md['score'], "signal": md['signal'], "rsi": md['rsi'], "macd": md['macd'], "vol": md['vol'], "chart_data": md['chart_data']})
     results.sort(key=lambda x: x['score'], reverse=True)
     if results:
         top_pick = results[0]
@@ -327,7 +389,7 @@ def chat():
     models = ["gemini-1.5-flash-8b", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
     for model in models:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={API_KEY}"
-        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 100}}
+        payload = {"contents": [{"parts": [{"text": full_prompt}]}], "generationConfig": {"temperature": 0.3, "maxOutputTokens": 120}}
         try:
             res = requests.post(url, json=payload, timeout=10)
             if res.status_code == 200:
@@ -343,16 +405,19 @@ def chat():
 @app.route('/data')
 def get_data():
     symbol = request.args.get('symbol', 'RELIANCE.NS')
-    price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
-    target, stop_loss = calculate_targets(price, signal)
-    return jsonify({"symbol": symbol, "price": price, "score": score, "signal": signal, "signal_class": signal_class, "target": target, "stop_loss": stop_loss, "rsi": rsi, "st": st, "macd": macd, "vol": vol, "chart_data": chart_data})
+    md = get_market_data(symbol)
+    target, stop_loss = calculate_targets(md['price'], md['signal'])
+    return jsonify({"symbol": symbol, "price": md['price'], "score": md['score'], "signal": md['signal'],
+                    "signal_class": md['signal_class'], "target": target, "stop_loss": stop_loss,
+                    "rsi": md['rsi'], "st": md['st'], "macd": md['macd'], "vol": md['vol'],
+                    "vwap": md['vwap'], "poc": md['poc'], "chart_data": md['chart_data']})
 
 @app.route('/', methods=['GET', 'POST'])
 def home():
     daily_self_improvement()
     symbol = 'RELIANCE.NS'
-    price, score, signal, signal_class, rsi, st, macd, vol, chart_data = get_market_data(symbol)
-    target, stop_loss = calculate_targets(price, signal)
+    md = get_market_data(symbol)
+    target, stop_loss = calculate_targets(md['price'], md['signal'])
     top_stocks = get_top_10()
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
@@ -363,15 +428,15 @@ def home():
     last_learning = mem.get('challenge_notes', ["सुरुवातीची तयारी चालू आहे..."])[-1]
     
     return render_template_string(HTML_TEMPLATE,
-        price=price, score=score, signal=signal, signal_class=signal_class,
+        price=md['price'], score=md['score'], signal=md['signal'], signal_class=md['signal_class'],
         symbol=symbol, quote=random.choice(TRADING_QUOTES), target=target, stop_loss=stop_loss,
         top_stocks=top_stocks, top_stocks_json=json.dumps(top_stocks[:3]),
-        rsi_val=rsi, st_val=st, macd_val=macd, vol_val=vol,
+        rsi_val=md['rsi'], st_val=md['st'], macd_val=md['macd'], vol_val=md['vol'],
         nifty=nifty, banknifty=banknifty, sensex=sensex,
-        chart_data=json.dumps(chart_data),
+        chart_data=json.dumps(md['chart_data']),
         memory=mem, win_rate=win_rate, last_learning=last_learning,
         guardian_log=mem.get('guardian_log', [])[-5:],
-        daily_goal=mem.get('daily_goal', "₹५,००० भांडवलावर ₹१,००० कमावण्याचे आव्हान!"),
+        daily_goal=mem.get('daily_goal', "₹५,००० भांडवलावर ₹५०० कमावण्याचे आव्हान!"),
         daily_learning=mem.get('daily_learning', [])
     )
 
@@ -383,7 +448,7 @@ HTML_TEMPLATE = """
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#071633">
-<title>VARDAN 2.0 | Fast Mode</title>
+<title>VARDAN 2.0 | Pro Mode</title>
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <style>
@@ -454,7 +519,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
 
 <header>
   <div class="orb"></div>
-  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Fast Mode | Self-Learning</div></div>
+  <div class="t"><h1>VARDAN 2.0</h1><div class="sub">Pro Mode | Self-Learning</div></div>
 </header>
 
 <div class="live-bar">
@@ -498,7 +563,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
     </div>
 
     <div class="chat-card">
-      <h3>💬 VARDAN Fast Mentor</h3>
+      <h3>💬 VARDAN Pro Mentor</h3>
       <div id="log">
         <div class="m a">Hello Boss! 👋 मी VARDAN. विषय विचारा (उदा. Gold, RSI, Reliance) — मी झटपट ६ मुद्द्यांचा प्लॅन देतो: निकष, ट्रिगर, टार्गेट, SL, पोझिशन साइज.</div>
       </div>
@@ -559,7 +624,7 @@ textarea{flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;b
   </div>
   <div style="display:flex;gap:8px">
     <input id="capital" type="number" value="5000" placeholder="भांडवल (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
-    <input id="target" type="number" value="1000" placeholder="लक्ष्य (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
+    <input id="target" type="number" value="500" placeholder="लक्ष्य (₹)" style="flex:1;background:var(--bg);color:var(--txt);border:1px solid #2a4a8c;border-radius:8px;padding:8px;text-align:center">
   </div>
 </form>
 
@@ -662,7 +727,7 @@ async function sendMessage() {
     const botDiv = addMessage('bot', 'विश्लेषण करतोय...');
     botDiv.style.color = '';
     const capital = parseFloat(document.getElementById('capital').value) || 5000;
-    const target = parseFloat(document.getElementById('target').value) || 1000;
+    const target = parseFloat(document.getElementById('target').value) || 500;
     
     try {
         const res = await fetch('/mentor', {
