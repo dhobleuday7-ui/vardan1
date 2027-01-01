@@ -10,6 +10,8 @@ from io import BytesIO
 app = Flask(__name__)
 API_KEY = os.getenv('GEMINI_API_KEY')
 MEMORY_FILE = 'trade_memory.json'
+MISTAKE_FILE = 'mistake_memory.json'
+SUCCESS_FILE = 'success_memory.json'
 
 # ==================== 🌟 Top 100 Books Knowledge ====================
 MENTOR_KNOWLEDGE = """
@@ -17,7 +19,7 @@ MENTOR_KNOWLEDGE = """
 - Trading in the Zone (Mark Douglas): भावनांवर नियंत्रण.
 - Jesse Livermore: नफा वाढू द्या, तोटा लवकर कापा.
 - Van K. Tharp: 1-2% पेक्षा जास्त रिस्क नको.
-- Trend is your friend: मार्केटच्या ट्रेंडसोबतच ट्रेड करा.
+- Trend is your friend.
 - Risk/Reward किमान 1:2.
 - Stop-Loss शिवाय ट्रेड नको.
 - Revenge Trading टाळा.
@@ -53,7 +55,8 @@ def load_memory():
         "total_challenges": 0, "successful_challenges": 0,
         "challenge_notes": [], "mentor_memory": {}, "guardian_log": [],
         "daily_goal": "₹५,००० भांडवलावर ₹५०० कमावण्याचे आव्हान!",
-        "daily_learning": [], "win_count": 0, "loss_count": 0
+        "daily_learning": [], "win_count": 0, "loss_count": 0,
+        "mistake_notes": [], "success_notes": []
     }
 
 def save_memory(mem):
@@ -61,7 +64,31 @@ def save_memory(mem):
         with open(MEMORY_FILE, 'w') as f: json.dump(mem, f, indent=4)
     except: pass
 
-# ==================== 🌟 Image Analyzer (OpenCV) ====================
+def load_mistakes():
+    if os.path.exists(MISTAKE_FILE):
+        try:
+            with open(MISTAKE_FILE, 'r') as f: return json.load(f)
+        except: pass
+    return []
+
+def save_mistakes(mistakes):
+    try:
+        with open(MISTAKE_FILE, 'w') as f: json.dump(mistakes, f, indent=4)
+    except: pass
+
+def load_successes():
+    if os.path.exists(SUCCESS_FILE):
+        try:
+            with open(SUCCESS_FILE, 'r') as f: return json.load(f)
+        except: pass
+    return []
+
+def save_successes(successes):
+    try:
+        with open(SUCCESS_FILE, 'w') as f: json.dump(successes, f, indent=4)
+    except: pass
+
+# ==================== 🌟 Image Analyzer ====================
 def extract_candles_from_base64(image_base64):
     try:
         if not image_base64: return []
@@ -172,7 +199,7 @@ def analyze_all_images(images):
 INDIAN_STOCKS = {
     "RELIANCE.NS": "Reliance", "TCS.NS": "TCS", "HDFCBANK.NS": "HDFC Bank",
     "INFY.NS": "Infosys", "ICICIBANK.NS": "ICICI Bank", "SBIN.NS": "SBI",
-    "GOLDBEES.NS": "Gold ETF"
+    "GOLDBEES.NS": "Gold ETF", "MARUTI.NS": "Maruti"
 }
 
 TRADING_QUOTES = [
@@ -328,7 +355,7 @@ def get_sentiment():
         return "कमी अनिश्चितता (VIX {:.1f})".format(vix)
     except: return "N/A"
 
-# ==================== 🌟 Combined Verdict (Code Language) ====================
+# ==================== 🌟 Combined Verdict ====================
 def combined_verdict(symbol):
     md = get_market_data(symbol)
     price = md['price']
@@ -340,7 +367,6 @@ def combined_verdict(symbol):
     mtf = multi_timeframe_trend(symbol)
     sentiment = get_sentiment()
     
-    # 🌟 कोड भाषा (Code Language)
     if md['rsi'] <= 30: verdict = "RSI 30 (Full BUY)"
     elif md['rsi'] <= 60 and "बुलिश" in md['macd']: verdict = "RSI 60 (BUY)"
     elif md['rsi'] >= 90: verdict = "RSI 90 (Extreme Overbought)"
@@ -357,14 +383,64 @@ def combined_verdict(symbol):
         "poc": md['poc'], "mtf": mtf, "sentiment": sentiment
     }
 
+# ==================== 🌟 Self-Reflection Engine ====================
+def self_reflect(topic, reply_text, symbol, signal):
+    """प्रत्येक उत्तरानंतर स्वतःची पडताळणी करा आणि धडे शिका"""
+    mistakes = load_mistakes()
+    successes = load_successes()
+    
+    # चूक तपासा: Stop-Loss नाही?
+    if "Stop-Loss" not in reply_text and "जोखीम" not in reply_text:
+        mistakes.append({
+            "timestamp": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            "topic": topic,
+            "symbol": symbol,
+            "mistake": "Stop-Loss चा उल्लेख नाही",
+            "lesson": "पुढच्या वेळी Stop-Loss नक्की सांग."
+        })
+        save_mistakes(mistakes[-50:])
+    
+    # यश तपासा: RSI 60 / Hammer 30 योग्य?
+    if "RSI 60" in reply_text or "Hammer 30" in reply_text:
+        successes.append({
+            "timestamp": datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+            "topic": topic,
+            "symbol": symbol,
+            "signal": signal,
+            "lesson": "हे निकष यशस्वी झाले. पुढेही वापर."
+        })
+        save_successes(successes[-50:])
+    
+    return mistakes[-3:], successes[-3:]
+
+def build_learning_summary():
+    """मागील चुका आणि यशांचा सारांश"""
+    mistakes = load_mistakes()
+    successes = load_successes()
+    
+    summary = ""
+    if mistakes:
+        summary += "\n\n🧠 **मागील चुका (Mistakes):**\n"
+        for m in mistakes[-3:]:
+            summary += f"- {m['mistake']} → {m['lesson']}\n"
+    if successes:
+        summary += "\n✅ **मागील यश (Successes):**\n"
+        for s in successes[-3:]:
+            summary += f"- {s['signal']} → {s['lesson']}\n"
+    return summary
+
 # ==================== 🌟 SHORT & FAST Mentor Prompt ====================
 def build_mentor_prompt(topic, market_context, capital=5000, target=500):
+    learning_summary = build_learning_summary()
     return f"""तू VARDAN Mentor आहेस — जगातील नंबर 1 AI ट्रेडिंग बॉट.
 तुझ्याकडे टॉप 100 पुस्तकांचे ज्ञान, 10 वर्षांचा अनुभव आणि स्वतःची स्ट्रॅटेजी आहे.
+तू प्रत्येक चॅटमधून शिकतोस आणि स्वतःला सुधारतोस.
 
 बॉसचा विषय: "{topic}". भांडवल: ₹{capital}. लक्ष्य: ₹{target}.
 डेटा:
 {market_context}
+
+{learning_summary}
 
 **कोड भाषा (Code Words) — हेच शब्द वापर:**
 - **RSI 30** = Full BUY ची शक्यता
@@ -381,6 +457,7 @@ def build_mentor_prompt(topic, market_context, capital=5000, target=500):
 4. **स्टॉप-लॉस:** ₹[किंमत]
 5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
 6. **कारण:** [१ ओळीत - कोणत्या टूल्सने काय सांगितले]
+7. **शिकलेला धडा:** [मागील चुकांमधून काय शिकलो]
 
 नियम:
 - कधीही 'BUY/SELL' असा थेट आदेश देऊ नकोस.
@@ -415,14 +492,24 @@ def mentor():
     if not API_KEY: return jsonify({"error": "API Key नाही."})
     
     mem = load_memory()
+    
+    # Symbol Detection
     symbol = 'RELIANCE.NS'
     if topic:
-        if 'gold' in topic.lower() or 'गोल्ड' in topic.lower(): symbol = 'GOLDBEES.NS'
-        elif 'tcs' in topic.lower(): symbol = 'TCS.NS'
-        elif 'hdfc' in topic.lower(): symbol = 'HDFCBANK.NS'
-        elif 'sbi' in topic.lower(): symbol = 'SBIN.NS'
-        elif 'infosys' in topic.lower() or 'infy' in topic.lower(): symbol = 'INFY.NS'
-        elif 'icici' in topic.lower(): symbol = 'ICICIBANK.NS'
+        topic_lower = topic.lower()
+        stock_map = {
+            'reliance': 'RELIANCE.NS', 'रिलायन्स': 'RELIANCE.NS',
+            'tcs': 'TCS.NS', 'hdfc': 'HDFCBANK.NS', 'hdfc bank': 'HDFCBANK.NS',
+            'infosys': 'INFY.NS', 'infy': 'INFY.NS',
+            'icici': 'ICICIBANK.NS', 'icici bank': 'ICICIBANK.NS',
+            'sbi': 'SBIN.NS', 'state bank': 'SBIN.NS',
+            'gold': 'GOLDBEES.NS', 'गोल्ड': 'GOLDBEES.NS',
+            'maruti': 'MARUTI.NS',
+        }
+        for key, sym in stock_map.items():
+            if key in topic_lower:
+                symbol = sym
+                break
     
     combined = combined_verdict(symbol)
     md = get_market_data(symbol)
@@ -435,7 +522,7 @@ def mentor():
     Symbol: {symbol}
     Live Price: ₹{price}
     Verdict: {combined['verdict']}
-    Multi-Timeframe (yfinance): {combined['mtf']}
+    Multi-Timeframe: {combined['mtf']}
     Fibonacci: {combined['fibonacci']}
     Sweep: {combined['liquidity_sweep']}
     FVG: {combined['fvg']}
@@ -475,7 +562,6 @@ def mentor():
 - Image 2: 1-Day चार्ट
 - Image 3: 1-Week चार्ट
 - Image 4: 1-Month चार्ट
-(जर कमी/जास्त असतील, तर त्यांचा क्रम तसाच विचारात घे.)
 
 {market_context}
 
@@ -487,18 +573,19 @@ def mentor():
 - **Hammer 60** = Full SELL
 - **Hammer 90** = Extreme Oversold
 
-तू खालीलप्रमाणे विश्लेषण कर:
-1. प्रत्येक टाइमफ्रेमचा स्वतंत्र ट्रेंड सांग.
-2. Fibonacci, RSI, Sweep, FVG, MACD चा वापर करून प्रत्येकाचा निकष सांग.
-3. सर्व टाइमफ्रेम्स एकत्र करून "Multi-Timeframe Verdict" काढ.
-4. खालील फॉरमॅटमध्येच उत्तर दे:
-   1. **निकष:** [RSI 30 / RSI 60 / Hammer 30 / Hammer 60 / Hammer 90 / RSI 90 / अनिश्चित]
-   2. **ट्रिगर:** ₹[किंमत]
-   3. **टार्गेट:** ₹[किंमत]
-   4. **स्टॉप-लॉस:** ₹[किंमत]
-   5. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
-   6. **कारण:** [१-२ ओळींत - कोणत्या टाइमफ्रेमवर काय दिसतं]
-   कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
+**सर्वात आधी फोटोमधील स्टॉकचे नाव (Symbol) ओळख.**
+
+तू खालील फॉरमॅटमध्ये उत्तर दे:
+1. **ओळखलेला स्टॉक:** [Symbol]
+2. **निकष:** [RSI 30 / RSI 60 / Hammer 30 / Hammer 60 / Hammer 90 / RSI 90 / अनिश्चित]
+3. **ट्रिगर:** ₹[किंमत]
+4. **टार्गेट:** ₹[किंमत]
+5. **स्टॉप-लॉस:** ₹[किंमत]
+6. **पोझिशन साइज:** [किती शेअर्स] (२% रिस्क)
+7. **कारण:** [१-२ ओळींत]
+8. **शिकलेला धडा:** [मागील चुकांमधून काय शिकलो]
+
+कधीही 'BUY/SELL' म्हणू नकोस. शेवटी: "हा गुंतवणूक सल्ला नाही."
 """
     else:
         prompt = build_mentor_prompt(topic, market_context, capital, target)
@@ -518,7 +605,7 @@ def mentor():
         else:
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
-                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 150}
+                "generationConfig": {"temperature": 0.2, "maxOutputTokens": 200}
             }
         
         try:
@@ -529,6 +616,8 @@ def mentor():
                 if parts and 'text' in parts[0]:
                     raw_reply = parts[0]['text']
                     final_reply = guardian_verify(topic or "image", raw_reply, mem)
+                    # 🌟 Self-Reflection
+                    self_reflect(topic or "image", final_reply, symbol, combined['verdict'])
                     return jsonify({"reply": final_reply, "topic": topic, "image_analyses": image_analyses})
             elif res.status_code == 503:
                 continue
@@ -536,25 +625,23 @@ def mentor():
             continue
     return jsonify({"error": "AI व्यस्त आहे. पुन्हा प्रयत्न करा."})
 
-def get_top_10():
+# ==================== 🌟 Top 3 (फक्त S > 0) ====================
+def get_top_3():
     results = []
     mem = load_memory()
     for sym, name in INDIAN_STOCKS.items():
         md = get_market_data(sym)
-        if md['price'] > 0:
+        if md['price'] > 0 and md['score'] > 0:
             results.append({"symbol": sym, "name": name, "price": md['price'], "score": md['score'], "signal": md['signal'], "rsi": md['rsi'], "macd": md['macd'], "vol": md['vol'], "chart_data": md['chart_data']})
     results.sort(key=lambda x: x['score'], reverse=True)
     if results:
         top_pick = results[0]
         mem['total_challenges'] = mem.get('total_challenges', 0) + 1
-        if top_pick['score'] > 0:
-            mem['successful_challenges'] = mem.get('successful_challenges', 0) + 1
-            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} RSI 60 यशस्वी.")
-        else:
-            mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} अनिश्चित.")
+        mem['successful_challenges'] = mem.get('successful_challenges', 0) + 1
+        mem['challenge_notes'].append(f"{datetime.now().strftime('%H:%M')} - {top_pick['name']} RSI 60 यशस्वी.")
         mem['challenge_notes'] = mem['challenge_notes'][-5:]
         save_memory(mem)
-    return results[:10] if results else [{"symbol": "RELIANCE.NS", "name": "Reliance", "price": 2500.0, "score": 0, "signal": "अनिश्चित", "chart_data": [2500]*10}]
+    return results[:3] if results else []
 
 def daily_self_improvement():
     mem = load_memory()
@@ -607,7 +694,7 @@ def home():
     symbol = 'RELIANCE.NS'
     md = get_market_data(symbol)
     target, stop_loss = calculate_targets(md['price'], md['signal'])
-    top_stocks = get_top_10()
+    top_stocks = get_top_3()
     nifty = get_index_data("^NSEI")
     banknifty = get_index_data("^NSEBANK")
     sensex = get_index_data("^BSESN")
